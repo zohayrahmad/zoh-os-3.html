@@ -47,7 +47,7 @@ const boot = (data = v3) => loadApp({ 'zoh-os-v3': JSON.stringify(data) }, NOW);
 test('upgrade keeps every record and saves a pre-upgrade copy', () => {
   const app = boot();
   const s = app.run('state');
-  assert.equal(s.version, 4);
+  assert.equal(s.version, 5);
   assert.equal(s.gym.sessions.length, 3);
   assert.equal(s.bjj.sessions.length, 1);
   assert.equal(s.career.meetings.length, 39);
@@ -59,7 +59,7 @@ test('upgrade keeps every record and saves a pre-upgrade copy', () => {
   assert.equal(s.archive.weight.entries.length, 1, 'weight history kept');
   assert.equal(s.archive.feedV3.length, 1, 'old feed archived');
   assert.equal(s.archive.reportsV3.length, 1, 'frozen report cards archived');
-  assert.ok(app.store['zoh-os-v3_pre_v4'], 'pre-upgrade copy saved');
+  assert.ok(app.store['zoh-os-v3_pre_v5'], 'pre-upgrade copy saved');
 });
 
 test('commission rates are normalised to percent', () => {
@@ -79,30 +79,31 @@ test('v2 saves without a version still migrate', () => {
     finance: { incomes: [{ date: 5, monthKey: '2026-04', amount: 2250 }], portfolio: 0 },
     weight: { entries: [{ date: 1, value: 64 }], target: 60.5 }, career: { meetings: [{ date: at(2026, 4, 21) }] } };
   const s = boot(v2).run('state');
-  assert.equal(s.version, 4);
+  assert.equal(s.version, 5);
   assert.equal(s.gym.sessions.length, 1);
   assert.equal(s.money.incomes[0].amount, 2250);
   assert.equal(s.career.meetings.length, 1);
   assert.equal(s.archive.weight.entries.length, 1);
 });
 
-test('Gartner bonus: level 2 is level 1 + 25%, paid on the quarter curve', () => {
+test('Gartner bonus: level 2 is level 1 + 25%, paid at the attainment milestones', () => {
   const app = boot();
   assert.equal(app.run('onTargetBonus("2026-Q4")'), 1995 * 1.25);
   assert.equal(app.run('onTargetBonus("2026-Q3")'), 1995, 'quarters before promotion use level 1');
   assert.equal(app.run('payoutPct(100)'), 100);
   assert.equal(app.run('payoutPct(170)'), 150);
   assert.equal(app.run('payoutPct(200)'), 150, 'capped');
-  assert.equal(app.run('payoutPct(50)'), 50);
+  assert.equal(app.run('payoutPct(50)'), 0);
   const q3 = app.run('quarterBonus("2026-Q3")');
   assert.equal(q3.count, 26);
   assert.equal(q3.qTarget, 24);
-  assert.ok(Math.abs(q3.amount - 1995 * (100 + (26 / 24 * 100 - 100) * 50 / 70) / 100) < 1e-6);
+  assert.equal(q3.amount,1995);
   const g = app.run('gartnerNow()');
   assert.equal(g.count, 13);
   assert.equal(g.onTarget, 2493.75);
   assert.equal(g.max, 2493.75 * 1.5);
-  assert.ok(Math.abs(g.perMeetingBelow - 2493.75 / 24) < 1e-9);
+  assert.equal(g.amount,0);
+  assert.equal(g.next.meetings,24);
 });
 
 test('meetings count by month, whatever the day', () => {
@@ -186,5 +187,5 @@ test('backups are classified', () => {
 test('unreadable data is parked, not thrown away', () => {
   const app = loadApp({ 'zoh-os-v3': '{not json' }, NOW);
   assert.ok(Object.keys(app.store).some(k => k.startsWith('zoh-os-v3_unreadable_')));
-  assert.equal(app.run('state.version'), 4);
+  assert.equal(app.run('state.version'), 5);
 });

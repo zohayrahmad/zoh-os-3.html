@@ -1,0 +1,118 @@
+/* Money and review share a hierarchy of totals, evidence and expandable detail. */
+.receipt,.pay-nav,.sales-toggle,.pay-header,.pay-header span,.tier-header,.tier div,.meeting-line,.meeting-step,.pace-next,.pay-line,.phone-info summary {
+  display:flex;align-items:center;gap:7px;justify-content:space-between;font-variant-numeric:tabular-nums;
+}
+.receipt{padding-block:12px;margin-block:14px;border-block:1px solid var(--line);flex-wrap:wrap}
+.receipt-card .receipt{border:0;margin:0;padding:0}
+.receipt small,.sales-toggle small,.pay-line small,.meeting-line small,.pace-metrics small{font-size:12px;color:var(--text-2);display:block;font-weight:450}
+.receipt small + b{font-size:17px;letter-spacing:-.025em}
+.receipt b + small{display:inline;margin-left:4px}
+.income-hero .receipt div:first-child b{color:#83ecd3}
+.pay-nav{gap:0;background:var(--card-2);border-radius:10px;flex:none}
+.pay-nav button,.meeting-step button{display:grid;place-items:center;height:44px;width:44px;touch-action:manipulation;border-radius:9px}
+.receipt .pay-nav {margin-left:auto}
+.receipt .pay-nav button{width:36px}
+.pay-nav b{letter-spacing:-.025em}
+.pay-nav button:active,.month-grid button:active{background:var(--card-3)}
+.sales-toggle>div:first-child{border-radius:9px;padding:11px;background:var(--card-2);color:var(--text-2)}
+.sales-toggle:has(.on)>div:first-child{color:var(--good)}
+.sales-toggle{gap:12px;min-height:46px}
+.sales-toggle>div:nth-child(2){flex:1}
+.sales-toggle .switch{flex:none}
+.sales-card{padding-block:12px}
+.pay-line{border-top:1px solid var(--line);padding:12px 0;font-size:13px;width:100%;text-align:left}
+.pay-line b{text-align:right}
+.pay-line span:first-child{flex:1}
+.pay-line span:nth-child(2){flex:1}
+.pay-history span:nth-child(2){flex:.66}
+.phone-info{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.phone-info summary{justify-content:flex-start;font-size:13px;font-weight:530;min-height:32px;color:var(--text-2);list-style:none}
+.phone-info summary::-webkit-details-marker{display:none}
+.phone-info summary:after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);flex:none;margin:0 3px 3px auto}
+.phone-info[open] summary:after{transform:rotate(225deg);margin-block:4px 0}
+.phone-info p{font-size:13px;line-height:1.55;color:var(--text-2);margin-top:7px}
+.phone-info p+p{margin-top:5px}
+.outlook summary{flex-wrap:wrap}
+.outlook summary b{margin-left:auto;color:var(--good)}
+.outlook summary:after{margin-left:5px}
+.outlook .card-link{min-height:40px;color:var(--accent)}
+.pay-hero{background:#101d38;border-color:#283956;color:#fff;font-variant-numeric:tabular-nums}
+.pay-header,.pay-gross,.tier-header,.tier-foot{font-size:13px;color:#c3d3f4}
+.pay-header,.tier-header,.pace-next{flex-wrap:wrap}
+.pay-header span:last-child{color:#93efd5;font-weight:580}
+.pay-header .ico{width:15px;height:15px}
+.pay-hero>strong{font-size:clamp(32px,9vw,40px);line-height:1.2;display:block;letter-spacing:-.05em;margin:10px 0 2px;font-weight:580}
+.tier-header{margin:17px 0 10px;padding-top:14px;border-top:1px solid #344261}
+.tier-header b{color:white;font-size:14px}
+.tiers,.pace-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.tier{border-radius:9px;background:#1c2c4a;padding:10px 3px 8px;text-align:center;letter-spacing:-.015em;font-size:12px;color:#c3d3f4;border:1px solid transparent}
+.tier>b{display:block;color:white;font-size:22px;letter-spacing:-.04em;font-weight:580;margin:3px 0}
+.tier b small{font-size:11px;letter-spacing:0;font-weight:450}
+.tier div{font-weight:590;justify-content:center;gap:3px;white-space:nowrap}
+.tier .ico{width:14px;height:14px;stroke-width:2.6}
+.tier.met{color:#97f4d7;background:#103f43;border-color:#2d6c69}
+.tier.upcoming{background:#20376c;border-color:#5277c9;color:#d0deff}
+.tier-foot{text-align:center;margin-top:10px;font-size:12px}
+.meeting-card .card-head{margin-bottom:4px}
+.meeting-card{padding-bottom:8px}
+.meeting-line{min-height:65px}
+.meeting-line+.meeting-line{border-top:1px solid var(--line)}
+.meeting-line>button{flex:1;min-height:54px;text-align:left}
+.meeting-line b{font-weight:560;font-size:15px}
+.meeting-step{gap:0;flex:none}
+.meeting-step output{font-size:18px;min-width:42px;text-align:center;font-weight:600;letter-spacing:-.035em}
+.meeting-step button{background:var(--card-2);color:var(--text-2)}
+.meeting-step button:last-child{background:color-mix(in srgb,var(--accent) 14%,var(--card));color:var(--accent)}
+.meeting-step button:active{background:var(--accent);color:var(--on-accent)}
+.meeting-menu .pay-nav{justify-content:flex-start;gap:7px;background:none}
+.meeting-menu .pay-nav b{font-size:17px;text-align:center;min-width:52px}
+.meeting-menu .pay-nav button{background:var(--card-2)}
+.meeting-menu .pay-nav .jump-now{margin-left:auto;font-size:13px;padding-inline:12px;width:auto;color:var(--accent);font-weight:580}
+.month-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0}
+.month-grid button{padding:8px 0;border-radius:10px;font-weight:560;background:var(--card-2)}
+.month-grid small{display:block;font-size:12px;color:var(--text-2)}
+.month-grid button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.month-grid button[aria-pressed=true] small{color:inherit}
+.meeting-menu .meeting-line{margin:16px 0 6px;padding-top:8px;border-top:1px solid var(--line)}
+.meeting-actions{display:grid;gap:10px;grid-template-columns:1fr 1fr;margin-top:20px}
+.meeting-actions .btn{min-height:46px}
+.pace-next{padding:12px;border-radius:10px;background:color-mix(in srgb,var(--good) 10%,var(--card));font-size:13px;gap:4px}
+.pace-next b,.pace-cap{color:var(--good)}
+.pace-next strong{font-size:16px;letter-spacing:-.03em}
+.pace-metrics{gap:0;margin-top:16px}
+.pace-metrics>div+div{border-left:1px solid var(--line);padding-left:10px}
+.pace-metrics strong{display:block;margin:4px 0;line-height:1.25;font-weight:580;font-size:20px;letter-spacing:-.04em}
+.pace-metrics>div:last-child strong{color:var(--accent);font-size:17px;line-height:25px}
+.pace-metrics>div:nth-child(2):last-child{grid-column:span 2}
+.pace-metrics small{line-height:1.25}
+@media(max-width:372px){
+ .receipt b+small{display:block;margin-left:0;font-size:11px}
+ .receipt .pay-nav button{width:32px}
+ .tier,.tier-foot{font-size:11px}
+ .tier b small{display:none}
+ .tier-header,.pay-header{font-size:12px}
+ .tier-header b{font-size:13px}
+ .pace-metrics small{font-size:11px}
+ .pace-metrics>div+div{padding-left:7px}
+}
+
+.patterns .card-head{margin-bottom:6px}
+.pattern-intro{font-size:12px;color:var(--text-2)}
+.pattern-comparison,.pattern-pending,.pattern-empty{margin-top:16px}
+.pattern-comparison h3{font-weight:570;font-size:16px;letter-spacing:-.025em;line-height:1.4}
+.pattern-values,.pattern-progress{display:grid;gap:8px;grid-template-columns:1fr 1fr;margin-top:10px}
+.pattern-values>div{display:flex;flex-direction:column;--tint:var(--accent);padding:12px;border-radius:10px;background:color-mix(in srgb,var(--tint) 10%,var(--card))}
+.pattern-values>div+div{--tint:var(--bjj)}
+.pattern-values b{display:block;color:var(--tint);font-weight:585;font-size:27px;letter-spacing:-.04em;line-height:1.25;margin:6px 0 2px}
+.pattern-values small,.pattern-values span,.pattern-pending p,.pattern-empty p,.pattern-summary{font-size:13px;color:var(--text-2);letter-spacing:0}
+.pattern-values span{font-weight:520;flex:1;color:var(--text);line-height:1.4}
+.pattern-values small{font-weight:450;font-size:12px}
+.pattern-summary{color:var(--text);font-weight:520;margin-top:9px}
+.pattern-pending,.pattern-comparison+.pattern-comparison{border-top:1px solid var(--line);padding-top:14px}
+.pattern-pending p,.pattern-empty p{margin-top:4px}
+.pattern-progress span,.pattern-empty>div{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:12px;color:var(--text-2)}
+.pattern-progress span{border-radius:7px;padding:7px 8px;background:var(--card-2)}
+.pattern-progress b,.pattern-empty b{color:var(--text);flex:none}
+.pattern-pending .btn{margin-top:12px}
+.pattern-empty>div{margin-top:8px}
+@media(max-width:365px){.pattern-values>div{padding:9px}.pattern-progress span{flex-wrap:wrap}}

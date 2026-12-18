@@ -1,42 +1,61 @@
-# Zoh OS
+# Zoh Vector
 
-A personal operating system for training, Gartner, income and weekly reviews. It's a static web app with no build step, served by GitHub Pages and installable on an iPhone home screen.
+A private, local-first app for training, work, money and reflection. Open **Guide.html** for the product review, first-run instructions, interpretation of metrics and test results. The clean source release has no saved records, external runtime libraries, telemetry, build step or server-side services.
 
-## Install on your phone
-1. Open the live link in Safari.
-2. Share → **Add to Home Screen**.
-3. If the app opens empty, tap **Restore backup** and pick your latest `zoh-os-backup-*.json`. You only do this once per device.
+## Run locally
 
-Existing installs at the same address keep their data: the app reads the same storage key as v3 and upgrades it in place.
+In the extracted `zoh-vector` folder, run the following and open [the local app](http://127.0.0.1:8000/).
 
-## What's in it
-- **Today.** A week score out of 100, rings for gym, BJJ, Gartner and income, the next thing to do, this week's targets and recent activity.
-- **Fast logging.** The + button opens one-tap entries for your usual gym splits and a single meeting, plus forms for gym, BJJ, meetings (a stepper, counted by month), income, closes, wins, PBs and injuries. Every change can be undone from the toast.
-- **Train.** Gym sessions, physique rating, muscle coverage and injuries. BJJ shows the blue belt estimate from Mat Log's readiness model: mat time, technical skill, live performance and consistency, with projected dates. Link a Mat Log backup to add skill and roll results.
-- **Money.** The path to your income target (no deadline unless you set one), income split by source, the Gartner bonus estimate and sales.
-- **Gartner bonus.** Quarter attainment against 3 × the monthly meetings target. Payout is pro rata up to 100% and climbs to a 150% cap at 170%. Level 2 on-target bonus is the level 1 figure (£1,995 a quarter) plus 25%, so £2,493.75. All of these numbers can be changed in Settings.
-- **Review.** A guided weekly review (the numbers, reflect, next week's targets), plus week, month and quarter scorecards with comparisons, live report cards, the week score trend, a training calendar and past reviews.
-- **Goals.** Level and XP, which reward hitting targets rather than tapping. A win vault that also fills itself from your data (milestones, record months, quarter targets), and legacy goals.
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1
+```
 
-## Data
-- Everything lives on the device (`localStorage`, key `zoh-os-v3`). Nothing is sent anywhere.
-- **Settings → Back up** saves a JSON file to Files or iCloud. The app reminds you when a backup is overdue.
-- Upgrades never drop data. Before a format upgrade the old data is copied to `zoh-os-v3_pre_v4`, and restoring a backup keeps the previous data in `zoh-os-v3_before_restore`.
+Use a consistent browser, profile and address. The port is part of the storage origin. A localhost installation works offline after the service worker has cached the shell. A phone needs a separate trusted HTTPS origin for installation. The portable edition embeds the assets and scripts in one HTML file and omits the service worker. Browser storage rules for local files vary.
 
-## Code
-| File | Purpose |
-|---|---|
-| `index.html` | App shell |
-| `css/app.css` | Design system (dark and light) |
-| `js/store.js` | Storage, migration, date helpers |
-| `js/belt.js` | Blue belt estimate, ported from Mat Log |
-| `js/model.js` | Targets, scores, Gartner bonus, income, report cards, XP, wins (pure functions) |
-| `js/ui.js` | Formatting, icons, toast/undo, sheets, SVG charts |
-| `js/screens.js` | Today, Train, Money, Goals and Review |
-| `js/sheets.js` | Quick log, edit, weekly review and settings sheets |
-| `js/main.js` | Actions, input binding, backup/restore, startup |
-| `sw.js` | Offline support and auto-updates |
+## Restore and recovery
 
-Run the tests with `npm test` (Node 18+). There are no dependencies.
+- Download a JSON backup from the current installation and store it **outside** all shared or served folders. Keep the old copy until you have verified the new one.
+- Open **Backups → Restore backup** and check the totals. Restore replaces this browser's workspace. Use **Recover previous data** to inspect and restore an available safety copy. Export before switching browsers or installations.
+- Vector keeps the `zoh-os-v3` key. When upgrading an older schema on the same origin it validates the old data and saves the original string at `zoh-os-v3_pre_v5` before upgrading. Replacements keep a rolling copy at `zoh-os-v3_before_restore`. The internal schema stays compatible with the previous release. Vector adds optional measures to goals and supports experiments and preferences. Saved tasks remain in the export for recovery. Leave old tabs closed during migration. Older clients can overwrite fields they do not understand.
+- Storage and JSON exports are unencrypted. Anyone with access to the browser profile or scripts served at the same origin could read them. Use a dedicated trusted origin. Avoid private windows for ongoing use. Clearing site data removes local safety copies too.
+- On a storage error, preserve an export first. Resolve permission or capacity issues, close other tabs and reload. A stale tab cannot automatically merge changes. To revert the application, serve a trusted copy of the original on a separate origin and restore a matching original backup there.
 
-When you change any JS or CSS, bump the `?v=` query in `index.html` and the list in `sw.js` together with `CACHE`.
+## Phone edition
+
+Money uses the net amount logged for each calendar month. Quarter awards apply the level in the earning quarter and one of four rates (0%, 100%, 125%, 150%). Their estimated net amount affects the second payroll month after quarter end only. Existing receipt amounts always take precedence. Meeting dates before March 2026 are unavailable in the editor. Future bookings enter attainment at the start of their respective months.
+
+The clean project is independent of the private transfer. A personal starter copy, if supplied separately, includes an encrypted snapshot and a browser-side unlock step. Never commit the private copy, access code, exported records or browser storage to source control. Keep a recent JSON export for updates after the initial transfer.
+
+## Development
+
+| Area | Responsibility |
+| --- | --- |
+| `index.html`, `css/` | Shell, typography, colour tokens, responsive layouts and component states |
+| `js/store.js` | Record validation, date utilities, migration, writes, conflict detection and recovery |
+| `js/model.js`, `js/belt.js` | Targets, score, comparisons, forecasts and Mat Log calculations |
+| `js/pay.js`, `js/capital.js` | Take-home history, meeting controls, milestone pay, payroll estimates and sales comparisons |
+| `js/calendar.js` | Shared training month, weekly totals, date selection and cross-links |
+| `js/screens.js`, `js/sheets.js` | Training, finances, goals, reviews, settings and logging forms |
+| `js/today.js`, `js/signals.js`, `js/insights.js` | Daily brief, check-ins, pace comparisons, trends and actions |
+| `js/outcomes.js`, `js/reflection.js` | Measured goals, experiments and automatic recaps |
+| `js/capital.js`, `js/training.js` | Earnings scenarios, training context and capture |
+| `js/commands.js`, `js/ui.js`, `js/icons.js`, `js/main.js` | Search, navigation, reusable controls, keyboard handling and events |
+| `sw.js`, `manifest.webmanifest` | Offline asset list, scoped cache lifecycle and installation |
+
+Scripts are ordered in `index.html` and use the existing shared browser environment. Keep versioned CSS and script references in sync with `sw.js`. Increment the cache version after any change to a cached asset. Only the app shell and assets are needed for a static installation. Keep repository metadata, test files and backups outside the web root.
+
+## Verification
+
+Run `npm test` on a current Node.js release. No package installation is necessary. The optional end-to-end suite needs Python 3, Python Playwright and Chromium. Install the latter tools in a separate development environment if needed.
+
+```sh
+npm test
+for file in js/*.js sw.js; do node --check "$file" || exit 1; done
+python3 tests/browser.py
+```
+
+The browser suite starts a loopback server on an unused port and creates isolated test profiles. Set `CHROMIUM` to a local browser path if Chromium is outside the system path. No personal JSON is needed. There is no separate bundler or lint configuration.
+
+## Credits
+
+Inter, IBM Plex Mono and the Lucide icon subset are served locally. Their licence files are in `assets/`. The weekly waveform is drawn locally from recorded values.

@@ -53,14 +53,14 @@ const POSITIONAL = [
 /* ---------- Mat Log evidence (only when linked) ---------- */
 function mlMoveState(ml, id) { return (ml && ml.moves && ml.moves[id]) || 0; }
 function mlRecent(ml, days) {
-  const from = Date.now() - days * DAY;
-  return ml ? ml.sessions.filter(s => isoToTs(s.date) > from) : [];
+  const today = tsToDateInput(Date.now()), start = tsToDateInput(localMidnight(Date.now(), 1 - days));
+  return ml ? ml.sessions.filter(s => s.date >= start && s.date <= today) : [];
 }
 function mlRollStats(sessions) {
   const out = {};
   ['higher', 'peer', 'newer'].forEach(l => { out[l] = { win: 0, even: 0, loss: 0, n: 0, score: 0 }; });
   sessions.forEach(s => Object.entries(s.rolls || {}).forEach(([lvl, r]) => {
-    if (!out[lvl]) return;
+    if (!Object.hasOwn(out, lvl)) return;
     ['win', 'even', 'loss'].forEach(k => { out[lvl][k] += (r && r[k]) || 0; });
   }));
   Object.entries(out).forEach(([lvl, o]) => {
@@ -76,8 +76,9 @@ function mlRollReadiness(rolls) {
   return parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : null;
 }
 function mlPositionalStats(sessions) {
-  const out = {};
+  const out = Object.create(null);
   sessions.forEach(s => (s.positional || []).forEach(p => {
+    if (!['win', 'even', 'loss'].includes(p.result)) return;
     if (!out[p.pos]) out[p.pos] = { win: 0, even: 0, loss: 0, n: 0, rate: 0 };
     out[p.pos][p.result] = (out[p.pos][p.result] || 0) + 1;
   }));
@@ -174,7 +175,7 @@ function beltEstimateRaw() {
   const hoursTarget = B.hoursTarget || R.hoursTarget;
 
   // Mat Log counts live rounds for a quarter of mat time; without round data, hours carry it all.
-  const timeScore = ml || rounds > 0
+  const timeScore = rounds > 0
     ? Math.min(hours / hoursTarget, 1) * 0.75 + Math.min(rounds / R.roundsTarget, 1) * 0.25
     : Math.min(hours / hoursTarget, 1);
 
@@ -188,11 +189,7 @@ function beltEstimateRaw() {
   const rollScore = ml ? mlRollReadiness(rolls) : null;
   const liveScore = rollScore == null ? feelScore : feelScore == null ? rollScore : rollScore * 0.65 + feelScore * 0.35;
 
-  const thisWeek = weekStartTs();
-  const from12 = addWeeks(thisWeek, -(R.consistencyWeeks - 1));
-  const recent12 = sessions.filter(s => s.date >= from12).length;
-  const weeksElapsed = R.consistencyWeeks - 1 + Math.min(7, Math.floor((Date.now() - thisWeek) / DAY) + 1) / 7;
-  const perWeek12 = recent12 / weeksElapsed;
+  const perWeek12 = trailingRate(sessions, R.consistencyWeeks);
   const consistencyScore = Math.min(perWeek12 / R.consistencyPerWeek, 1);
 
   const scores = { time: timeScore, skill: skillScore, live: liveScore, consistency: consistencyScore };
@@ -206,13 +203,18 @@ function beltEstimateRaw() {
 
   // Projection for the mat-time benchmark, the slowest pillar to move.
   const hoursLeft = Math.max(0, hoursTarget - hours);
-  const from8 = addWeeks(thisWeek, -7);
-  const hours8 = sessions.filter(s => s.date >= from8).reduce((a, s) => a + s.minutes, 0) / 60;
-  const recentHoursPerWeek = hours8 / (7 + Math.min(7, Math.floor((Date.now() - thisWeek) / DAY) + 1) / 7);
+  const end = localMidnight(Date.now(), 1);
+  const hours8 = inRange(sessions, addWeeks(end, -8), end).reduce((a, s) => a + s.minutes, 0) / 60;
+  const recentHoursPerWeek = hours8 / 8;
   const last10 = sessions.slice(0, 10);
   const avgSessionHours = last10.length ? last10.reduce((a, s) => a + s.minutes, 0) / 60 / last10.length : defMin / 60;
   const perWeekGoal = B.perWeek || 2, rampTo = Math.max(B.rampTo || 3, perWeekGoal);
-  const projectAt = perWeekHours => perWeekHours > 0 ? Date.now() + Math.ceil((hoursLeft / perWeekHours) * 7) * DAY : null;
+  const projectAt = perWeekHours => {
+    if (!hoursLeft) return Date.now();
+    if (perWeekHours <= 0) return null;
+    const ts = localMidnight(Date.now(), Math.ceil((hoursLeft / perWeekHours) * 7));
+    return Number.isFinite(ts) ? ts : null;
+  };
   const projection = {
     hoursLeft, recentHoursPerWeek, avgSessionHours, perWeekGoal, rampTo,
     atRecent: projectAt(recentHoursPerWeek),
@@ -230,7 +232,7 @@ function beltEstimateRaw() {
 
   return {
     pct, stage, predictedStripes: stage.stripes,
-    pillars: Object.entries(R.pillars).map(([k, p]) => ({ id: k, label: p.label, weight: p.weight, score: scores[k] })),
+    pillars: Object.entries(R.pillars).map(([k, p]) => ({ id: k, label: p.label, weight: scores[k] == null ? 0 : p.weight / wSum, score: scores[k] })),
     domains, checklist, projection, linked: !!ml,
     hours, hoursTarget, priorHours, prior, rounds, sessions: sessions.length, perWeek12, avgFeel, ratedCount: rated.length,
     estimatedMinutes: sessions.filter(s => s.estimated).length,

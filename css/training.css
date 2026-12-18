@@ -1,0 +1,59 @@
+.training-lab {container-type:inline-size}
+.lab-title{font-size:clamp(20px,7cqi,26px);letter-spacing:-.047em;line-height:1.18;font-weight:630}
+.lab-title{margin-bottom:7px}
+.lab-caution{border-left:2px solid var(--warn);padding-left:12px;margin-bottom:15px;font-size:13px;color:var(--text-2)}
+.lab-caution button{display:flex;min-height:42px;align-items:center;gap:7px;text-align:left;font-weight:630;color:var(--text)}
+.lab-caution .ico{width:16px}
+.lab-injury{border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+.lab-injury button:first-child{flex:1;padding:16px 0;text-align:left}
+.lab-injury small{display:block;color:var(--text-2)}
+.lab-injury .btn{min-height:44px}
+.lab-map{display:grid;grid-template-columns:minmax(90px,1fr) minmax(162px,1.1fr);align-items:center;gap:12px;margin:18px 0}
+.lab-body{display:block;width:100%;max-width:230px;margin:auto;stroke:var(--card);stroke-width:1.25;stroke-linejoin:round}
+.lab-base{fill:var(--line-2)}
+.lab-region,.lab-rating i{fill:color-mix(in srgb,var(--text-3) 30%,var(--card));transition:fill .18s ease}
+.lab-region.lit{fill:var(--accent)}
+.lab-region{cursor:pointer;touch-action:manipulation}
+.lab-line{fill:none;stroke:var(--card);opacity:.75;pointer-events:none}
+.lab-muscles>*{display:grid;width:100%;grid-template-columns:minmax(70px,1fr) 26px 44px;text-align:left;align-items:center;font-size:13px;gap:3px}
+.lab-muscles button{min-height:44px;border-top:1px solid var(--line);font-weight:550}
+.lab-muscles button>span::before{content:'';display:inline-block;width:6px;height:6px;margin-right:6px;vertical-align:2px;background:var(--line-2);border-radius:50%}
+.lab-muscles button[aria-pressed=true]>span{color:var(--accent);font-weight:650}
+.lab-muscles button[aria-pressed=true]>span::before,.lab-rating .lit{background:var(--accent)}
+.lab-muscles button[aria-pressed=true]>span::before{box-shadow:0 0 0 2px var(--card),0 0 0 3px currentColor}
+.lab-muscles>* :nth-child(2){text-align:center}
+.lab-muscles>* :last-child{text-align:right}
+.lab-muscles small,.lab-history,.lab-scores small,.lab-muscles>div{font-size:11.5px;color:var(--text-2)}
+.lab-muscles>div{padding-bottom:7px}
+.lab-muscles b,.lab-scores b,.lab-muscles small{font-family:var(--mono);font-weight:500}
+.lab-comparison summary{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;color:var(--text-2);margin:8px 0 -5px;min-height:44px;gap:10px}
+.lab-comparison summary::-webkit-details-marker{display:none}
+.lab-comparison[open] summary .ico{transform:rotate(180deg)}
+.lab-comparison p{margin-top:8px}
+.lab-week{display:grid;grid-template-columns:34px repeat(7,minmax(0,1fr));gap:4px;margin-top:12px}
+.lab-week>div{display:grid;grid-template-rows:17px 24px 24px;gap:4px;text-align:center;font:11px var(--mono);color:var(--text-2)}
+.lab-week i{font-style:normal;line-height:24px;border-radius:5px}
+.lab-week>div:not(:first-child) i{background:var(--card-2)}
+.lab-week>div:first-child{text-align:left;font-family:var(--font)}
+.lab-week>div:not(:first-child) i.on{background:color-mix(in srgb,var(--accent) 12%,var(--card));color:var(--text)}
+.lab-week>div:last-child span{font-weight:700;color:var(--accent)}
+.lab-readout{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:12px 0;border-block:1px solid var(--line);margin:12px 0}
+.lab-readout span{font-size:13px}
+.lab-readout small{display:block;color:var(--text-2);font-size:12px}
+.lab-readout b{display:block;font-size:22px;letter-spacing:-.045em;margin-top:4px}
+.lab-history,.lab-scores{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.lab-history{margin-top:18px}
+.lab-scores{justify-content:flex-start;margin-top:5px}
+.lab-scores button{display:grid;justify-items:center;flex:1;gap:6px;padding:8px 0;background:var(--card-2);border-radius:var(--radius-sm);max-width:115px}
+.lab-rating{display:flex;gap:2px}
+.lab-rating i{width:4px;height:8px;background:var(--line-2);border-radius:1px}
+@container (max-width:310px){
+ .lab-map{grid-template-columns:minmax(65px,1fr) 152px;gap:6px}
+ .lab-muscles button{font-size:12px}
+ .lab-muscles>*{grid-template-columns:minmax(66px,1fr) 23px 40px}
+ .lab-muscles small{font-size:10.5px}
+}
+@container (max-width:254px){
+ .lab-map{grid-template-columns:1fr}
+ .lab-body{max-width:146px}
+}

@@ -11,6 +11,11 @@ function sum(list, f = x => x) { return list.reduce((a, x) => a + (Number(f(x)) 
 function inRange(list, start, end) { return list.filter(x => x.date >= start && x.date < end); }
 function clamp01(v) { return Math.max(0, Math.min(1, v)); }
 
+function localMidnight(ts, offset = 0) {
+  const d = new Date(ts);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset).getTime();
+}
+
 /* ---------- targets ----------
    Weekly targets come from last week's review when one set them. */
 function reviewKey(ts = Date.now()) { return tsToDateInput(weekStartTs(ts)); }
@@ -32,14 +37,19 @@ function bjjIn(start, end) { return bjjSessionsAll().filter(s => s.date >= start
 function closesIn(start, end) { return inRange(state.sales.closes, start, end); }
 // Meetings are logged in the right month but not always on the right day,
 // so they are only ever counted by month or quarter.
+const GARTNER_JOIN = '2026-03';
+function validMeetingMonth(mk) { return isMonthKey(mk) && mk >= GARTNER_JOIN; }
+function creditedMeetings() {
+  const now = monthKey(Date.now());
+  return state.career.meetings.filter(m => monthKey(m.date) <= now);
+}
 function meetingsInMonth(mk) { return state.career.meetings.filter(m => monthKey(m.date) === mk).length; }
-function meetingsInQuarter(qKey) { const b = quarterBounds(qKey); return state.career.meetings.filter(m => m.date >= b.start && m.date < b.end).length; }
+function meetingsInQuarter(qKey) { const b = quarterBounds(qKey); return creditedMeetings().filter(m => m.date >= b.start && m.date < b.end).length; }
 function closesInMonth(mk) { const b = monthBounds(mk); return closesIn(b.start, b.end); }
 function cashInMonth(mk) { return sum(closesInMonth(mk), c => c.cash); }
 function commissionUSD(mk) { return sum(closesInMonth(mk), c => c.earnings); }
 
-function weekCounts(ws) {
-  const we = addWeeks(ws, 1);
+function weekCounts(ws, we = addWeeks(ws, 1)) {
   const closes = closesIn(ws, we);
   return { gym: gymIn(ws, we).length, bjj: bjjIn(ws, we).length, closes: closes.length, cash: sum(closes, c => c.cash) };
 }
@@ -47,7 +57,7 @@ function weekCounts(ws) {
 // Consecutive weeks hitting a target. An unfinished current week never breaks it.
 function targetStreak(countFn, targetFn) {
   let ws = weekStartTs(), streak = 0;
-  if (countFn(ws) >= targetFn(ws)) streak++;
+  if (targetFn(ws) > 0 && countFn(ws) >= targetFn(ws)) streak++;
   ws = addWeeks(ws, -1);
   for (let i = 0; i < 260; i++) {
     if (countFn(ws) >= targetFn(ws) && targetFn(ws) > 0) { streak++; ws = addWeeks(ws, -1); } else break;
@@ -62,18 +72,16 @@ function targetStreak(countFn, targetFn) {
 function gymStreak() { return targetStreak(ws => gymIn(ws, addWeeks(ws, 1)).length, ws => targetsFor(ws).gym); }
 function bjjStreak() { return targetStreak(ws => bjjIn(ws, addWeeks(ws, 1)).length, ws => targetsFor(ws).bjj); }
 function trailingRate(items, weeks = 4) {
-  const since = addWeeks(weekStartTs(), -(weeks - 1));
-  const n = items.filter(x => x.date >= since).length;
-  const elapsed = weeks - 1 + Math.min(7, Math.floor((Date.now() - weekStartTs()) / DAY) + 1) / 7;
-  return n / elapsed;
+  const end = localMidnight(Date.now(), 1);
+  return inRange(items, addWeeks(end, -weeks), end).length / weeks;
 }
-function lastDate(items) { return items.length ? Math.max(...items.map(x => x.date)) : null; }
+function lastDate(items) { return items.reduce((last, x) => last == null || x.date > last ? x.date : last, null); }
 
 /* ---------- gym ---------- */
 function muscleCoverage(weeks = 4) {
-  const since = Date.now() - weeks * 7 * DAY;
+  const end = localMidnight(Date.now(), 1);
   const counts = {}; MUSCLES.forEach(m => { counts[m] = 0; });
-  state.gym.sessions.filter(s => s.date >= since).forEach(s => s.muscles.forEach(m => { if (counts[m] != null) counts[m]++; }));
+  gymIn(addWeeks(end, -weeks), end).forEach(s => new Set(s.muscles).forEach(m => { if (Object.hasOwn(counts, m)) counts[m]++; }));
   return { counts, hit: MUSCLES.filter(m => counts[m] > 0).length, total: MUSCLES.length, missing: MUSCLES.filter(m => counts[m] === 0) };
 }
 function latestPhysiqueRating() {
@@ -91,8 +99,8 @@ function physiqueScore() {
 }
 // The muscle combos you actually train, most common first: one-tap templates.
 function gymTemplates() {
-  const counts = {};
-  state.gym.sessions.slice(-30).forEach(s => {
+  const counts = Object.create(null);
+  state.gym.sessions.slice().sort((a, b) => b.date - a.date).slice(0, 30).forEach(s => {
     if (!s.muscles.length) return;
     const k = s.muscles.slice().sort((a, b) => MUSCLES.indexOf(a) - MUSCLES.indexOf(b)).join('+');
     counts[k] = (counts[k] || 0) + 1;
@@ -121,7 +129,7 @@ function suggestedSources(mk) {
   };
 }
 function incomeTrend() {
-  const inc = incomesSorted().slice(-6);
+  const inc = incomesSorted().filter(i => i.monthKey <= monthKey(Date.now())).slice(-6);
   const pts = inc.map(i => ({ x: mkIndex(i.monthKey), y: incomeTotal(i) }));
   let slope = null;
   if (pts.length >= 3) {
@@ -130,43 +138,55 @@ function incomeTrend() {
     pts.forEach(p => { num += (p.x - mx) * (p.y - my); den += (p.x - mx) ** 2; });
     slope = den ? num / den : null;
   }
-  const last3 = incomesSorted().slice(-3);
+  const last3 = inc.slice(-3);
   const avg3 = last3.length ? sum(last3, incomeTotal) / last3.length : 0;
   const best = bestIncome();
-  return { slope, avg3, best: best ? incomeTotal(best) : 0, bestMk: best ? best.monthKey : null, months: inc.length };
+  const lastMk = inc.length ? inc.at(-1).monthKey : null;
+  const span = inc.length ? mkIndex(lastMk) - mkIndex(inc[0].monthKey) + 1 : 0;
+  return { slope, avg3, best: best ? incomeTotal(best) : 0, bestMk: best ? best.monthKey : null, months: inc.length, lastMk, span };
+}
+// Use receipt months, including unsplit take-home amounts, once each.
+// Forecasts, sales records and bonus estimates never enter this total.
+function receivedInYear(year) {
+  const now = monthKey(Date.now());
+  const entries = incomesSorted().filter(i => i.monthKey.startsWith(year + '-') && i.monthKey <= now);
+  return {year, months:entries.length, total:sum(entries, i => Math.round(incomeTotal(i)*100))/100};
 }
 function monthProjection() {
   const now = new Date(), mk = monthKey(now.getTime());
   const d = now.getDate(), D = daysInMonth(mk);
   const commSoFar = state.sales.active ? usdToGbp(commissionUSD(mk)) : 0;
-  const projComm = (commSoFar / d) * D;
+  // Avoid multiplying one early close by the length of an entire month.
+  const projComm = d < 7 ? commSoFar : (commSoFar / d) * D;
   const base = state.money.baseMonthly || 0;
   const logged = incomeFor(mk);
-  return { mk, d, D, commSoFar, cashSoFar: cashInMonth(mk), projected: Math.round(base + projComm), logged: logged ? incomeTotal(logged) : null, base };
+  const bonus = bonusInPayMonth(mk)?.takeHome ?? 0;
+  return { mk, d, D, commSoFar, projComm, bonus, cashSoFar: cashInMonth(mk), projected: logged ? incomeTotal(logged) : Math.round((base + projComm + bonus)*100)/100, logged: logged ? incomeTotal(logged) : null, base };
 }
 function moneyPath() {
   const M = state.money, target = M.target || 10000;
   const tr = incomeTrend();
-  const ref = tr.avg3 || M.baseMonthly || 0;
+  const ref = tr.months ? tr.avg3 : M.baseMonthly || 0;
   const gap = Math.max(0, target - ref);
-  const monthsAtTrend = tr.slope && tr.slope > 10 ? Math.ceil(gap / tr.slope) : null;
+  const current = tr.lastMk && mkIndex(monthKey(Date.now())) - mkIndex(tr.lastMk) <= 1;
+  const monthsAtTrend = current && tr.span === tr.months && tr.slope > 10 ? Math.ceil(gap / tr.slope) : null;
   const etaMk = monthsAtTrend != null ? addMonthsMk(monthKey(Date.now()), monthsAtTrend) : null;
-  // What it takes, per month, on top of base and an on-target Gartner bonus.
-  const bonusMonthly = onTargetBonus(quarterOf().key) / 3;
+  const bonusMonthly = bonusInPayMonth(monthKey(Date.now()))?.takeHome ?? 0;
   const commNeeded = Math.max(0, target - (M.baseMonthly || 0) - bonusMonthly);
-  const setterRate = (M.lanes.setter.rate || 5) / 100, closerRate = (M.lanes.closer.rate || 10) / 100;
-  const setterCash = setterRate ? gbpToUsd(commNeeded / setterRate) : 0;
-  const closerCash = closerRate ? gbpToUsd(commNeeded / closerRate) : 0;
+  const setterRate = M.lanes.setter.rate / 100, closerRate = M.lanes.closer.rate / 100;
+  const setterCash = setterRate ? gbpToUsd(commNeeded / setterRate) : null;
+  const closerCash = closerRate ? gbpToUsd(commNeeded / closerRate) : null;
   let deadline = null;
   if (M.targetDate) {
-    const monthsLeft = Math.max(1, mkIndex(M.targetDate) - mkIndex(monthKey(Date.now())));
-    deadline = { mk: M.targetDate, monthsLeft, growthPerMonth: gap / monthsLeft, onPace: tr.slope != null && tr.slope >= gap / monthsLeft };
+    const monthsLeft = mkIndex(M.targetDate) - mkIndex(monthKey(Date.now()));
+    const growthPerMonth = monthsLeft > 0 ? gap / monthsLeft : null;
+    deadline = { mk: M.targetDate, monthsLeft, growthPerMonth, onPace: !!current && tr.slope != null && monthsLeft > 0 && tr.slope >= growthPerMonth };
   }
   return {
     target, ref, gap, trend: tr, monthsAtTrend, etaMk, bonusMonthly, commNeeded, deadline,
     setterCash, closerCash,
-    setterDeals: M.lanes.setter.avgDeal ? setterCash / M.lanes.setter.avgDeal : null,
-    closerDeals: M.lanes.closer.avgDeal ? closerCash / M.lanes.closer.avgDeal : null,
+    setterDeals: setterRate && M.lanes.setter.avgDeal ? setterCash / M.lanes.setter.avgDeal : null,
+    closerDeals: closerRate && M.lanes.closer.avgDeal ? closerCash / M.lanes.closer.avgDeal : null,
   };
 }
 function incomeMilestones() {
@@ -188,29 +208,36 @@ function nextIncomeMilestone(ref) {
   return m || state.money.target || 10000;
 }
 
-/* ---------- Gartner bonus ----------
-   Bonus is paid per quarter on meetings vs the quarter target (monthly
-   target x 3). Up to 100% attainment it pays pro rata; from 100% to 170%
-   it climbs to a 150% payout cap. */
+/* Gartner pays a stepped quarterly award, two payroll months later. */
+const BONUS_STEPS = [{at:100, pay:100}, {at:140, pay:125}, {at:170, pay:150}];
 function quarterIndex(key) { const [y, q] = key.split('-Q').map(Number); return y * 4 + q - 1; }
 function onTargetBonus(qKey) {
   const G = state.career.gartner;
-  const promoted = G.promotedFrom && quarterIndex(qKey) >= quarterIndex(G.promotedFrom);
+  const promoted = G.level >= 2 && G.promotedFrom && quarterIndex(qKey) >= quarterIndex(G.promotedFrom);
   return (G.l1Bonus || 0) * (promoted ? 1 + (G.uplift || 0) / 100 : 1);
 }
-function payoutPct(att) { return att <= 100 ? Math.max(0, att) : Math.min(150, 100 + (att - 100) * (50 / 70)); }
+function payoutPct(att) {
+  return BONUS_STEPS.reduce((pay, step) => att >= step.at ? step.pay : pay, 0);
+}
+function bonusPayMonth(key) { return addMonthsMk(quarterBounds(key).months[2], 2); }
+function bonusInPayMonth(mk) {
+  const key = quarterOfMk(addMonthsMk(mk, -2));
+  return bonusPayMonth(key) === mk ? quarterBonus(key) : null;
+}
 function quarterBonus(qKey) {
-  const t = state.career.target || 8, qTarget = t * 3;
+  const qTarget = (state.career.target || 8) * 3;
   const count = meetingsInQuarter(qKey);
-  const att = qTarget ? count / qTarget * 100 : 0;
+  const att = (count * 100) / qTarget;
   const pay = payoutPct(att);
   const otb = onTargetBonus(qKey);
   const b = quarterBounds(qKey);
+  const steps = BONUS_STEPS.map(s => ({...s, meetings:Math.ceil(qTarget * s.at / 100)}));
+  const next = steps.find(s => s.meetings > count) || null;
   return {
-    key: qKey, label: b.label, months: b.months, count, qTarget, att, pay, onTarget: otb,
-    amount: otb * pay / 100, max: otb * 1.5, maxMeetings: Math.ceil(qTarget * 1.7),
-    takeHome: otb * pay / 100 * (state.career.gartner.takeHome || 100) / 100,
-    perMeetingBelow: otb / qTarget, perMeetingAbove: (otb * 0.5) / (qTarget * 0.7),
+    key:qKey, label:b.label, months:b.months, count, qTarget, att, pay, onTarget:otb,
+    amount:otb * pay / 100, max:otb * 1.5, maxMeetings:steps.at(-1).meetings,
+    takeHome:otb * pay / 100 * (state.career.gartner.takeHome ?? 100) / 100,
+    payMonth:bonusPayMonth(qKey), steps, next,
   };
 }
 function gartnerNow() {
@@ -219,25 +246,47 @@ function gartnerNow() {
   const t = state.career.target || 8;
   const mk = monthKey(Date.now());
   const monthInQ = b.months.indexOf(mk) + 1;
-  const elapsed = clamp01((Date.now() - b.start) / (b.end - b.start));
-  const projectedCount = elapsed > 0.08 ? Math.round(qb.count / elapsed) : null;
-  const projAtt = projectedCount != null ? projectedCount / qb.qTarget * 100 : null;
-  const projPay = projAtt != null ? payoutPct(projAtt) : null;
+  const elapsed = clamp01((calendarIndex(Date.now()) - calendarIndex(b.start) + 1) / (calendarIndex(b.end) - calendarIndex(b.start)));
   const dueSoFar = t * monthInQ;
   return Object.assign(qb, {
     monthCount: meetingsInMonth(mk), monthInQ, target: t, elapsed,
     catchUp: Math.max(0, dueSoFar - qb.count), toTarget: Math.max(0, qb.qTarget - qb.count), toMax: Math.max(0, qb.maxMeetings - qb.count),
-    projectedCount, projAtt, projPay, projAmount: projPay != null ? qb.onTarget * projPay / 100 : null,
-    paceRatio: elapsed > 0 ? (qb.count / qb.qTarget) / elapsed : 1,
-    monthly: b.months.map(m => ({ mk: m, count: meetingsInMonth(m), future: mkIndex(m) > mkIndex(mk) })),
+    monthly: b.months.filter(validMeetingMonth).map(m => ({ mk: m, count: meetingsInMonth(m), future: mkIndex(m) > mkIndex(mk) })),
   });
 }
 function gartnerHistory() {
   if (!state.career.meetings.length) return [];
-  const first = quarterOf(Math.min(...state.career.meetings.map(m => m.date))).key;
+  const first = quarterOf(Math.max(monthBounds(GARTNER_JOIN).start, Math.min(...state.career.meetings.map(m => m.date)))).key;
   const out = [];
   for (let k = first; quarterIndex(k) <= quarterIndex(quarterOf().key); k = addQuarters(k, 1)) out.push(quarterBonus(k));
   return out.reverse();
+}
+
+// Hypothetical additions never touch the meeting log. Use the piecewise
+// formula for both sides so that crossing a boundary pays only the difference.
+function meetingScenario(g, extra = 1) {
+  const add = Math.min(g.toMax, Math.max(0, Math.floor(Number(extra) || 0)));
+  const count = g.count + add;
+  const attainment = count * 100 / g.qTarget;
+  const gross = g.onTarget * payoutPct(attainment) / 100;
+  const gain = Math.max(0, gross - g.amount);
+  const fraction = (state.career.gartner.takeHome ?? 100) / 100;
+  return { add, count, attainment, gross, gain, net: gross * fraction, netGain: gain * fraction };
+}
+
+// Scenarios use the net award in the selected pay month only.
+function incomeScenario(role, quantity, includeBonus = true, mk = monthKey(Date.now())) {
+  const money = state.money;
+  const lane = money.lanes[role];
+  const typical = role === 'setter' ? lane.perWeek * daysInMonth(mk) / 7 : lane.perMonth;
+  const deals = state.sales.active ? Math.max(0, Math.round(quantity ?? typical)) : 0;
+  const base = money.baseMonthly, bonus = includeBonus ? bonusInPayMonth(mk)?.takeHome ?? 0 : 0;
+  const dealValue = state.sales.active ? usdToGbp(lane.avgDeal * lane.rate / 100) : 0;
+  const required = Math.max(0, money.target - base - bonus);
+  const needed = required === 0 ? 0 : dealValue > 0 ? Math.ceil(required / dealValue - 1e-10) : null;
+  const commission = dealValue * deals;
+  const total = base + bonus + commission;
+  return { deals, needed, dealValue, base, bonus, commission, total, gap: money.target - total };
 }
 
 /* ---------- drift ---------- */
@@ -259,30 +308,35 @@ function driftFlags() {
 /* ---------- weekly score (0-100) ----------
    Behaviour you control in a week, against the targets you set. */
 const SCORE_WEIGHTS = { gym: 30, bjj: 20, career: 20, sales: 15, review: 15 };
-function weekScore(ws) {
-  const we = addWeeks(ws, 1);
+function weekScore(ws, throughDays = 7) {
+  const we = localMidnight(ws, throughDays);
   const now = Date.now();
   const t = targetsFor(ws);
-  const c = weekCounts(ws);
+  const c = weekCounts(ws, Math.min(we, localMidnight(now, 1)));
   const parts = {};
-  parts.gym = t.gym ? clamp01(c.gym / t.gym) : 1;
-  parts.bjj = t.bjj ? clamp01(c.bjj / t.bjj) : 1;
-  // Meetings: month-to-date pace at the end of this week.
+  if (t.gym > 0) parts.gym = clamp01(c.gym / t.gym);
+  if (t.bjj > 0) parts.bjj = clamp01(c.bjj / t.bjj);
+  // Meeting records may be backfilled by month. Use the month containing
+  // the end date, never compare its full total against a single week's quota.
   const asOf = Math.min(we - 1, now);
   const mk = monthKey(asOf);
-  const frac = new Date(asOf).getDate() / daysInMonth(mk);
+  const frac = mk === monthKey(now) ? new Date(now).getDate() / daysInMonth(mk) : 1;
   const due = (state.career.target || 8) * frac;
-  parts.career = due ? clamp01(meetingsInMonth(mk) / due) : 1;
-  if (state.sales.active) parts.sales = t.closes ? clamp01(c.closes / t.closes) : (c.closes > 0 ? 1 : 0);
+  if (validMeetingMonth(mk)) parts.career = due ? clamp01(meetingsInMonth(mk) / due) : 1;
+  if (state.sales.active && t.closes !== 0) parts.sales = clamp01(c.closes / (t.closes || 1));
   const rv = state.reviews[reviewKey(addWeeks(ws, -1))];
   parts.review = rv && rv.completedAt ? 1 : 0;
   let wSum = 0, total = 0;
   Object.entries(parts).forEach(([k, v]) => { wSum += SCORE_WEIGHTS[k]; total += v * SCORE_WEIGHTS[k]; });
   return { ws, score: Math.round(total / wSum * 100), parts, counts: c, targets: t };
 }
-function weekScoreSeries(n = 12) {
+function previousWeekScore(ws = weekStartTs()) {
+  const days = ws === weekStartTs() ? new Date().getDay() || 7 : 7;
+  return weekScore(addWeeks(ws, -1), days);
+}
+function weekScoreSeries(n = 12, anchor = weekStartTs()) {
   const out = [];
-  for (let i = n - 1; i >= 0; i--) out.push(weekScore(addWeeks(weekStartTs(), -i)));
+  for (let i = n - 1; i >= 0; i--) out.push(weekScore(addWeeks(weekStartTs(anchor), -i)));
   return out;
 }
 
@@ -292,21 +346,37 @@ const GPA = { A: 4, B: 3, C: 2, D: 1, F: 0 };
 function monthReport(mk) {
   const b = monthBounds(mk);
   const isCurrent = mk === monthKey(Date.now());
-  const end = isCurrent ? Date.now() : b.end;
-  const weeks = Math.max(1, (end - b.start) / (7 * DAY));
-  const gymN = gymIn(b.start, b.end).length, bjjN = bjjIn(b.start, b.end).length;
+  const elapsedDays = isCurrent ? new Date().getDate() : daysInMonth(mk);
+  const weeks = elapsedDays / 7;
+  const end = isCurrent ? localMidnight(Date.now(), 1) : b.end;
+  const gymN = gymIn(b.start, end).length, bjjN = bjjIn(b.start, end).length;
   const meetN = meetingsInMonth(mk);
-  const closes = closesInMonth(mk), cash = sum(closes, c => c.cash), comm = sum(closes, c => c.earnings);
+  const closes = closesIn(b.start, end), cash = sum(closes, c => c.cash);
   const meetDue = (state.career.target || 8) * (isCurrent ? new Date().getDate() / daysInMonth(mk) : 1);
+  // Pro-rate each week's reviewed targets by calendar days within the month.
+  const planned = { gym: 0, bjj: 0 };
+  for (let ws = weekStartTs(b.start); ws < end; ws = addWeeks(ws, 1)) {
+    const t = targetsFor(ws);
+    const days = calendarIndex(Math.min(addWeeks(ws, 1), end)) - calendarIndex(Math.max(ws, b.start));
+    planned.gym += t.gym * days;
+    planned.bjj += t.bjj * days;
+  }
+  const trainingGrade = (pillar, name, n) => {
+    const target = planned[pillar] / 7;
+    return { pillar, name, grade: target > 0 ? gradeFromRatio(n / target) : null, value: n,
+      note: n + ' sessions' + (target ? ' vs ' + Number(target.toFixed(1)) + ' planned' : ' · paused') };
+  };
   const grades = [
-    { pillar: 'gym', name: 'Gym', grade: gradeFromRatio(gymN / ((state.gym.target || 4) * weeks)), value: gymN, note: gymN + ' sessions · ' + (gymN / weeks).toFixed(1) + '/wk vs ' + state.gym.target },
-    { pillar: 'bjj', name: 'BJJ', grade: gradeFromRatio(bjjN / ((state.bjj.perWeek || 2) * weeks)), value: bjjN, note: bjjN + ' sessions · ' + (bjjN / weeks).toFixed(1) + '/wk vs ' + state.bjj.perWeek },
-    { pillar: 'career', name: 'Gartner', grade: gradeFromRatio(meetN / meetDue), value: meetN, note: meetN + ' meetings vs ' + state.career.target + '/mo' },
+    trainingGrade('gym', 'Gym', gymN), trainingGrade('bjj', 'BJJ', bjjN),
+    ...validMeetingMonth(mk) ? [{ pillar: 'career', name: 'Gartner', grade: gradeFromRatio(meetN / meetDue), value: meetN, note: meetN + ' meetings vs ' + state.career.target + '/mo' }] : [],
   ];
   if (state.sales.active) {
-    const prevCash = cashInMonth(addMonthsMk(mk, -1));
-    grades.push({ pillar: 'sales', name: 'Sales', grade: cash >= 10000 ? 'A' : cash >= 6000 ? 'B' : cash >= 3000 ? 'C' : cash > 0 ? 'D' : 'F', value: cash,
-      note: closes.length + ' closes · $' + Math.round(cash).toLocaleString() + ' collected' + (prevCash ? ' (prev $' + Math.round(prevCash).toLocaleString() + ')' : '') });
+    const lane = state.money.lanes[state.sales.role];
+    const deals = state.sales.role === 'setter' ? lane.perWeek * weeks : lane.perMonth * elapsedDays / daysInMonth(mk);
+    const cashTarget = deals * lane.avgDeal;
+    const grade = cashTarget > 0 ? gradeFromRatio(cash / cashTarget) : null;
+    grades.push({ pillar: 'sales', name: 'Sales', grade, value: cash,
+      note: '$' + Math.round(cash).toLocaleString() + ' collected' + (cashTarget > 0 ? ' vs $' + Math.round(cashTarget).toLocaleString() + ' at ' + state.sales.role + ' pace' : ' · no target') });
   }
   const inc = incomeFor(mk);
   if (inc) {
@@ -314,8 +384,8 @@ function monthReport(mk) {
     const prevAvg = prev.length ? sum(prev, incomeTotal) / prev.length : null;
     const v = incomeTotal(inc);
     const ch = prevAvg ? (v - prevAvg) / prevAvg * 100 : null;
-    const grade = ch == null ? 'C' : ch >= 15 ? 'A' : ch >= 5 ? 'B' : ch >= -5 ? 'C' : ch >= -20 ? 'D' : 'F';
-    grades.push({ pillar: 'money', name: 'Income', grade, value: v, note: '£' + Math.round(v).toLocaleString() + (ch != null ? ' · ' + (ch >= 0 ? '+' : '') + ch.toFixed(0) + '% vs 3-mo avg' : '') });
+    const grade = ch == null ? null : ch >= 15 ? 'A' : ch >= 5 ? 'B' : ch >= -5 ? 'C' : ch >= -20 ? 'D' : 'F';
+    grades.push({ pillar: 'money', name: 'Income', grade, value: v, note: '£' + Math.round(v).toLocaleString() + (ch != null ? ' · ' + (ch >= 0 ? '+' : '') + ch.toFixed(0) + '% vs prior ' + prev.length + ' logged' : ' · no baseline') });
   } else if (!isCurrent) {
     grades.push({ pillar: 'money', name: 'Income', grade: null, value: null, note: 'Not logged yet' });
   }
@@ -325,14 +395,15 @@ function monthReport(mk) {
   return { mk, grades, overall, gpa: avg, isCurrent };
 }
 function firstDataMonth() {
-  const dates = [...state.gym.sessions, ...state.bjj.sessions, ...state.sales.closes, ...state.career.meetings].map(x => x.date);
+  const dates = [...state.gym.sessions, ...bjjSessionsAll(), ...state.sales.closes, ...state.career.meetings].map(x => x.date);
   const mks = state.money.incomes.map(i => i.monthKey);
   const idx = [...dates.map(d => mkIndex(monthKey(d))), ...mks.map(mkIndex)];
   return idx.length ? indexToMk(Math.min(...idx)) : monthKey(Date.now());
 }
 function monthReports() {
   const out = [];
-  for (let i = mkIndex(monthKey(Date.now())); i >= mkIndex(firstDataMonth()); i--) out.push(monthReport(indexToMk(i)));
+  const first = mkIndex(firstDataMonth());
+  for (let i = mkIndex(monthKey(Date.now())); i >= first; i--) out.push(monthReport(indexToMk(i)));
   return out;
 }
 
@@ -347,29 +418,52 @@ function shiftAnchor(kind, anchor, n) {
   const d = new Date(anchor); d.setDate(1); d.setMonth(d.getMonth() + (kind === 'month' ? n : 3 * n)); return d.getTime();
 }
 function weekLabel(ws) {
-  const s = new Date(ws), e = new Date(addWeeks(ws, 1) - DAY);
+  const s = new Date(ws), e = new Date(addWeeks(ws, 1) - 1);
   return s.getDate() + ' ' + MONTHS[s.getMonth()] + ' – ' + e.getDate() + ' ' + MONTHS[e.getMonth()];
 }
-function periodStats(kind, anchor) {
+function periodStats(kind, anchor, throughDays = null) {
   const r = periodRange(kind, anchor);
-  const end = Math.min(r.end, Date.now());
-  const weeks = Math.max(1 / 7, (end - r.start) / (7 * DAY));
-  const closes = closesIn(r.start, r.end);
-  const gymS = gymIn(r.start, r.end), bjjS = bjjIn(r.start, r.end);
+  const end = Math.min(r.end, localMidnight(Date.now(), 1), throughDays === null ? r.end : localMidnight(r.start, throughDays));
+  const weeks = Math.max(1, calendarIndex(end) - calendarIndex(r.start)) / 7;
+  const closes = closesIn(r.start, end);
+  const gymS = gymIn(r.start, end), bjjS = bjjIn(r.start, end);
   const months = kind === 'week' ? [] : kind === 'month' ? [r.mk] : r.months;
-  const meetings = kind === 'week' ? null : sum(months, meetingsInMonth);
+  const meetings = kind === 'week' ? null : sum(months.filter(m=>m<=monthKey(Date.now())), meetingsInMonth);
   const income = kind === 'week' ? null : sum(months.map(incomeFor).filter(Boolean), incomeTotal);
   const incomeMonths = months.filter(incomeFor).length;
-  const injuries = state.injuries.filter(i => i.started < r.end && (!i.resolved || i.resolved >= r.start));
+  const injuries = state.injuries.filter(i => i.started < end && (!i.resolved || i.resolved >= r.start));
   return {
     kind, range: r, weeks,
     gym: gymS.length, gymQ: avgOf(gymS.map(s => s.quality)), bjj: bjjS.length, bjjHours: sum(bjjS, s => s.minutes) / 60,
     closes: closes.length, cash: sum(closes, c => c.cash), earned: sum(closes, c => c.earnings),
     meetings, income, incomeMonths,
     muscles: MUSCLES.map(m => ({ m, n: gymS.filter(s => s.muscles.includes(m)).length })),
-    wins: allWins().filter(w => w.date >= r.start && w.date < r.end),
+    wins: allWins().filter(w => w.date >= r.start && w.date < end),
     injuries,
   };
+}
+
+function comparisonStats(kind, anchor) {
+  const selected = periodRange(kind, anchor);
+  const elapsed = calendarIndex(Date.now()) - calendarIndex(selected.start) + 1;
+  const duration = calendarIndex(selected.end) - calendarIndex(selected.start);
+  const aligned = elapsed > 0 && elapsed < duration;
+  const prior = periodStats(kind, shiftAnchor(kind, anchor, -1), aligned ? elapsed : null);
+  let note = 'Compared with ' + prior.range.label + '.';
+  if (aligned) {
+    const days = Math.round(prior.weeks * 7);
+    note = 'Through day ' + days + ' of ' + prior.range.label + '.';
+    if (days < elapsed) note += ' The previous period was shorter.';
+    if (kind !== 'week') {
+      prior.meetings = prior.income = null;
+      prior.incomeMonths = 0;
+      note += ' Monthly totals are compared at the end of the period.';
+    }
+  } else if (kind === 'quarter' && (prior.incomeMonths < 3 || !selected.months.every(incomeFor))) {
+    prior.income = null;
+    note += ' Income needs three logged months per quarter for comparison.';
+  }
+  return Object.assign(prior, { aligned, note });
 }
 function avgOf(list) { const v = list.filter(x => x); return v.length ? sum(v) / v.length : null; }
 
@@ -395,8 +489,9 @@ function planHitHistory(n = 8) {
     const t = targetsFor(ws);
     if (!t.fromReview) continue;
     const c = weekCounts(ws);
-    const items = [[c.gym, t.gym], [c.bjj, t.bjj]];
-    if (t.closes) items.push([c.closes, t.closes]);
+    const items = [[c.gym, t.gym], [c.bjj, t.bjj]].filter(([, target]) => target > 0);
+    if (state.sales.active && t.closes) items.push([c.closes, t.closes]);
+    if (!items.length) continue;
     const hit = items.filter(([a, b]) => a >= b).length;
     out.push({ ws, hit, total: items.length });
   }
@@ -420,34 +515,53 @@ function reviewDue() {
 }
 
 /* ---------- insights ---------- */
-function correlationInsights() {
-  const out = [];
-  const weeks = [];
-  for (let i = 12; i >= 1; i--) weeks.push(weekCounts(addWeeks(weekStartTs(), -i)));
-  const active = weeks.filter(w => w.gym || w.bjj || w.cash);
-  if (active.length < 4) return [{ text: 'Patterns unlock after 4 active weeks. ' + active.length + ' so far.' }];
-  const gt = state.gym.target || 4;
-  const heavy = weeks.filter(w => w.gym >= gt), light = weeks.filter(w => w.gym > 0 && w.gym < gt);
-  if (heavy.length >= 2 && light.length >= 2) {
-    const h = sum(heavy, w => w.bjj) / heavy.length, l = sum(light, w => w.bjj) / light.length;
-    if (Math.abs(h - l) >= 0.3) out.push({ text: 'In weeks you hit ' + gt + '+ gym sessions you average <b>' + h.toFixed(1) + ' BJJ sessions</b>, vs ' + l.toFixed(1) + ' in lighter weeks.' });
+// Aggregate within the day before matching check-ins. This keeps double
+// sessions from counting twice. BJJ only uses explicit Zoh OS ratings,
+// never auto-converts the three-point Mat Log scale into five points.
+function ratingDays(pillar, end) {
+  const start = localMidnight(end, -120);
+  const sessions = inRange(state[pillar].sessions, start, end).filter(s => s.quality > 0);
+  const days = new Map();
+  for (const session of sessions) {
+    const day = dayKey(session.date);
+    if (!days.has(day)) days.set(day, []);
+    days.get(day).push(session.quality);
   }
-  const q = state.gym.sessions.filter(s => s.quality && s.date > Date.now() - 120 * DAY);
-  if (q.length >= 6) {
-    const byGap = { short: [], long: [] };
-    const sorted = state.gym.sessions.slice().sort((a, b) => a.date - b.date);
-    sorted.forEach((s, i) => { if (!s.quality || !i) return; const gap = (s.date - sorted[i - 1].date) / DAY; (gap <= 2 ? byGap.short : byGap.long).push(s.quality); });
-    if (byGap.short.length >= 3 && byGap.long.length >= 3) {
-      const a = avgOf(byGap.short), b = avgOf(byGap.long);
-      if (Math.abs(a - b) >= 0.3) out.push({ text: 'Sessions within 2 days of the last one rate <b>' + a.toFixed(1) + '/5</b>; after a longer gap, <b>' + b.toFixed(1) + '/5</b>.' });
+  return [...days].map(([day, values]) => ({
+    day, rating: avgOf(values), checkin: state.checkins[day] || {},
+  }));
+}
+
+function correlationInsights(pillar = 'gym', through = Date.now()) {
+  const end = localMidnight(Math.min(through, Date.now()), 1);
+  const days = ratingDays(pillar, end);
+  const split = (key, threshold, labels) => {
+    const values = [[], []];
+    for (const d of days) {
+      const logged = d.checkin[key];
+      if (!Number.isFinite(logged)) continue;
+      values[logged < threshold ? 0 : 1].push(d.rating);
     }
+    const ready = values.every(v => v.length >= 4);
+    const groups = values.map((v, i) => ({ label: labels[i], n: v.length, mean: ready ? avgOf(v) : null }));
+    return { key, ready, groups };
+  };
+  const comparisons = [
+    split('sleep', 7, ['Sleep under 7h', 'Sleep 7h+']),
+    split('energy', 4, ['Energy 1–3', 'Energy 4–5']),
+  ];
+  // Only compare full weeks with at least one logged gym visit. Days with
+  // no BJJ entry are counted as zero logged sessions, not zero training.
+  const byGym = [[], []];
+  for (let i = 12; i > 0; i--) {
+    const ws = addWeeks(weekStartTs(end), -i);
+    const target = targetsFor(ws).gym;
+    const { gym, bjj } = weekCounts(ws);
+    if (target > 0 && gym) byGym[gym >= target ? 1 : 0].push(bjj);
   }
-  const tr = incomeTrend();
-  if (tr.months >= 3) out.push({ text: 'Income averages <b>£' + Math.round(tr.avg3).toLocaleString() + '</b> over the last 3 logged months. Best month: £' + Math.round(tr.best).toLocaleString() + ' (' + mkLabel(tr.bestMk) + ').' });
-  const gap = muscleCoverage(8);
-  const under = MUSCLES.filter(m => gap.counts[m] <= 1);
-  if (under.length) out.push({ text: '<b>' + under.map(cap).join(' and ') + '</b> trained ' + (under.length > 1 ? 'once or less each' : 'once or less') + ' in 8 weeks.' });
-  return out.slice(0, 3);
+  const linked = byGym.every(group => group.length >= 3) ?
+    byGym.map(g => ({ n: g.length, mean: sum(g) / g.length })) : null;
+  return { comparisons, linked, rated: days.length, end };
 }
 function cap(s) { return s ? s[0].toUpperCase() + s.slice(1) : s; }
 
@@ -468,8 +582,12 @@ function autoWins() {
   portfolioMilestones().forEach(m => { if (m.hit) add(m.date || Date.now(), 'Portfolio passed £' + m.amount.toLocaleString(), 'money', 'pf' + m.amount); });
   // Gartner quarters
   gartnerHistory().forEach(q => {
-    if (q.att >= 170) add(quarterBounds(q.key).end - DAY, q.label + ': maxed the bonus (' + Math.round(q.att) + '%)', 'career', 'q170' + q.key);
-    else if (q.att >= 100) add(Math.min(quarterBounds(q.key).end - DAY, Date.now()), q.label + ': quarter target hit (' + q.count + '/' + q.qTarget + ')', 'career', 'q100' + q.key);
+    if (q.att < 100) return;
+    const bounds = quarterBounds(q.key);
+    const meetings = inRange(creditedMeetings(), bounds.start, bounds.end).sort((a, b) => a.date - b.date);
+    const hit = n => Math.min(meetings[n - 1].date, Date.now());
+    if (q.att >= 170) add(hit(q.maxMeetings), q.label + ': maxed the bonus (' + Math.round(q.att) + '%)', 'career', 'q170' + q.key);
+    else add(hit(q.qTarget), q.label + ': quarter target hit (' + q.count + '/' + q.qTarget + ')', 'career', 'q100' + q.key);
   });
   // session counts
   const gymSorted = state.gym.sessions.slice().sort((a, b) => a.date - b.date);
@@ -494,12 +612,12 @@ function autoWins() {
   state.bjj.instructionals.filter(i => i.done && i.completed).forEach(i => add(i.completed, 'Finished ' + i.name.split(' - ')[0], 'bjj', 'inst' + i.id));
   // sales: biggest deal
   let big = 0;
-  state.sales.closes.slice().sort((a, b) => a.date - b.date).forEach((c, idx) => {
+  if (state.sales.active) state.sales.closes.slice().sort((a, b) => a.date - b.date).forEach((c, idx) => {
     if (idx >= 2 && c.cash > big) add(c.date, 'Biggest deal yet: $' + c.cash.toLocaleString() + ' collected', 'sales', 'deal' + c.id);
     big = Math.max(big, c.cash);
   });
   state.injuries.filter(i => i.resolved).forEach(i => add(i.resolved, 'Back from injury: ' + i.name, 'gym', 'inj' + i.id));
-  state.legacy.items.filter(l => l.done && l.hitDate).forEach(l => add(l.hitDate, 'Legacy goal: ' + l.name, 'life', 'leg' + l.id));
+  state.legacy.items.filter(l => l.done && l.hitDate).forEach(l => add(l.hitDate, 'Goal · ' + l.name, 'life', 'leg' + l.id));
   return w;
 }
 function allWins() {
@@ -515,22 +633,31 @@ const XP_RULES = {
 };
 function xpBreakdown() {
   const R = XP_RULES, rows = [];
-  const weeksBack = ts => { const out = []; for (let ws = weekStartTs(ts); ws <= weekStartTs(); ws = addWeeks(ws, 1)) out.push(ws); return out; };
-  const first = Math.min(Date.now(), ...state.gym.sessions.map(s => s.date), ...state.bjj.sessions.map(s => s.date));
-  const weeks = weeksBack(first);
-  const gymWeeks = weeks.filter(ws => gymIn(ws, addWeeks(ws, 1)).length >= targetsFor(ws).gym).length;
-  const bjjWeeks = weeks.filter(ws => bjjIn(ws, addWeeks(ws, 1)).length >= targetsFor(ws).bjj).length;
+  const hitWeeks = (sessions, key) => {
+    const counts = new Map(), end = localMidnight(Date.now(), 1);
+    for (const s of sessions) {
+      if (s.date >= end) continue;
+      const ws = weekStartTs(s.date);
+      counts.set(ws, (counts.get(ws) || 0) + 1);
+    }
+    return [...counts].filter(([ws, n]) => {
+      const target = targetsFor(ws)[key];
+      return target > 0 && n >= target;
+    }).length;
+  };
+  const gymWeeks = hitWeeks(state.gym.sessions, 'gym');
+  const bjjWeeks = hitWeeks(bjjSessionsAll(), 'bjj');
   rows.push({ pillar: 'gym', label: 'Gym', xp: state.gym.sessions.length * R.gymSession + gymWeeks * R.gymWeek, note: state.gym.sessions.length + ' sessions · ' + gymWeeks + ' target weeks' });
   rows.push({ pillar: 'bjj', label: 'BJJ', xp: bjjSessionsAll().length * R.bjjSession + bjjWeeks * R.bjjWeek + state.bjj.instructionals.filter(i => i.done).length * R.instructional, note: bjjSessionsAll().length + ' sessions · ' + bjjWeeks + ' target weeks' });
   const months = {};
-  state.career.meetings.forEach(m => { const k = monthKey(m.date); months[k] = (months[k] || 0) + 1; });
+  creditedMeetings().forEach(m => { const k = monthKey(m.date); months[k] = (months[k] || 0) + 1; });
   const tMonths = Object.values(months).filter(n => n >= (state.career.target || 8)).length;
   const hist = gartnerHistory();
   const q100 = hist.filter(q => q.att >= 100).length, q170 = hist.filter(q => q.att >= 170).length;
-  rows.push({ pillar: 'career', label: 'Gartner', xp: state.career.meetings.length * R.meeting + tMonths * R.meetingMonth + q100 * R.quarter100 + q170 * R.quarter170, note: tMonths + ' target months · ' + q100 + ' target quarters' });
-  if (state.sales.closes.length) rows.push({ pillar: 'sales', label: 'Sales', xp: state.sales.closes.length * R.close + Math.floor(sum(state.sales.closes, c => c.cash) / 500) * R.per500Cash, note: state.sales.closes.length + ' closes' });
+  rows.push({ pillar: 'career', label: 'Gartner', xp: creditedMeetings().length * R.meeting + tMonths * R.meetingMonth + q100 * R.quarter100 + q170 * R.quarter170, note: tMonths + ' target months · ' + q100 + ' target quarters' });
+  if (state.sales.active && state.sales.closes.length) rows.push({ pillar: 'sales', label: 'Sales', xp: state.sales.closes.length * R.close + Math.floor(sum(state.sales.closes, c => c.cash) / 500) * R.per500Cash, note: state.sales.closes.length + ' closes' });
   const im = incomeMilestones().filter(m => m.hit).length, pm = portfolioMilestones().filter(m => m.hit).length;
-  const records = autoWins().filter(w => w.id.startsWith('auto_rec')).length;
+  const records = allWins().filter(w => w.auto && w.id.startsWith('auto_rec')).length;
   rows.push({ pillar: 'money', label: 'Money', xp: im * R.incomeMilestone + pm * R.portfolioMilestone + records * R.recordMonth, note: im + ' income milestones · ' + records + ' record months' });
   const reviews = Object.values(state.reviews).filter(r => r.completedAt).length;
   const hits = sum(planHitHistory(260), h => h.hit);
@@ -555,25 +682,69 @@ const RANKS = [
 function rankFor(level) { return RANKS.filter(r => level >= r.min).pop(); }
 
 /* ---------- the next action ---------- */
+function trainingContext() {
+  const checkin = state.checkins[dayKey(Date.now())];
+  const low = checkin && (checkin.energy > 0 && checkin.energy <= 2 || checkin.sleep != null && checkin.sleep < 6);
+  const injuries = state.injuries.filter(i => !i.resolved);
+  const doneToday = [...state.gym.sessions, ...bjjSessionsAll()].some(s => sameDay(s.date, Date.now()));
+  return { low: !!low, injuries, doneToday };
+}
+
 function nextActions() {
   const out = [];
   const now = new Date(), dow = now.getDay() || 7, daysLeft = 8 - dow;
   const ws = weekStartTs(), t = targetsFor(ws), c = weekCounts(ws);
   const due = reviewDue();
-  if (due) out.push({ act: 'review', pillar: 'review', title: 'Do your weekly review', why: 'Takes 3 minutes. Sets next week\'s targets so the score means something.' });
-  const g = gartnerNow();
-  const gymLeft = Math.max(0, t.gym - c.gym);
-  if (gymLeft > 0) out.push({ act: 'log:gym', pillar: 'gym', title: gymLeft >= daysLeft ? 'Gym today' : 'Get a gym session in', why: c.gym + '/' + t.gym + ' this week, ' + daysLeft + ' day' + (daysLeft > 1 ? 's' : '') + ' left.', urgency: gymLeft / daysLeft });
-  if (g.catchUp > 0) out.push({ act: 'log:meeting', pillar: 'career', title: 'Book ' + g.catchUp + ' more meeting' + (g.catchUp > 1 ? 's' : '') + ' this month', why: g.count + '/' + g.qTarget + ' in ' + g.label + '. Each meeting is worth ~£' + Math.round(g.perMeetingBelow) + ' of bonus up to 100%.', urgency: 0.8 });
-  else if (g.toMax > 0 && g.att >= 100) out.push({ act: 'log:meeting', pillar: 'career', title: 'Push past ' + Math.round(g.att) + '%', why: g.toMax + ' meetings to the 150% payout cap; each is worth ~£' + Math.round(g.perMeetingAbove) + '.', urgency: 0.3 });
-  const bjjLeft = Math.max(0, t.bjj - c.bjj);
-  if (bjjLeft > 0) out.push({ act: 'log:bjj', pillar: 'bjj', title: 'Get on the mats', why: c.bjj + '/' + t.bjj + ' BJJ sessions this week.', urgency: bjjLeft / daysLeft * 0.8 });
-  const cov = muscleCoverage();
-  if (cov.missing.length) out.push({ act: 'log:gym', pillar: 'gym', title: 'Train ' + cov.missing.join(' + '), why: 'Untouched for 4 weeks.', urgency: 0.4 });
-  if (!physiqueScore().ratedThisWeek && dow >= 5) out.push({ act: 'physique', pillar: 'gym', title: 'Rate your physique', why: 'Weekly 5-second check-in.', urgency: 0.2 });
-  out.sort((a, b) => (a.act === 'review' ? -1 : b.act === 'review' ? 1 : (b.urgency || 0) - (a.urgency || 0)));
-  if (!out.length) out.push({ act: 'log:win', pillar: 'life', title: 'Bank a win', why: 'Everything is on target. Capture what\'s working.' });
-  return out;
+  const { low, injuries, doneToday } = trainingContext();
+  const suggest = (act, button, pillar, title, why, urgency) =>
+    out.push({ act, button, pillar, title, why, urgency });
+
+  if (due) suggest('review', 'Review', 'review', 'Review ' + due.label,
+    due.ws === ws ? 'Set next week’s targets while the week is fresh.' : 'Set this week’s targets and one focus.', dow === 5 ? 0.85 : 1.25);
+
+  const g = gartnerNow(), mk = monthKey(Date.now());
+  const weekdays = Array.from({ length: daysInMonth(mk) - now.getDate() + 1 },
+    (_, i) => new Date(localMidnight(Date.now(), i)).getDay()).filter(d => d > 0 && d < 6).length;
+  const gap = g.catchUp;
+  const bookedToday = state.career.meetings.some(m => sameDay(m.date, Date.now()));
+  if (gap > 0 && dow < 6 && !bookedToday) {
+    const reason = weekdays + ' weekday' + (weekdays === 1 ? '' : 's') + ' left this month.';
+    suggest('log:meeting', 'Log', 'career', gap + ' more meeting' + (gap === 1 ? '' : 's') + ' for quarter pace',
+      reason, Math.min(1.15, gap / Math.max(1, weekdays)) + 0.15);
+  }
+
+  if (injuries.length) {
+    suggest('goto:train:gym', 'Review', 'gym', 'Review active injuries',
+      injuries.length + ' flagged. Adjust training plans before adding sessions.', 1.15);
+  }
+  if (!low && !injuries.length && !doneToday) {
+    // Don't prompt for a second physical session or add pressure to make
+    // up several missed sessions at once.
+    const choices = ['gym', 'bjj'].filter(area => c[area] < t[area]).map(area => {
+      const last = lastDate(area === 'gym' ? state.gym.sessions : bjjSessionsAll());
+      const recent = last && calendarIndex(now) - calendarIndex(last) === 1;
+      const urgency = (t[area] - c[area]) / daysLeft * (recent ? 0.5 : 1);
+      return { area, urgency };
+    }).sort((a, b) => b.urgency - a.urgency);
+    if (choices.length) {
+      const { area, urgency } = choices[0];
+      const label = area === 'gym' ? 'gym' : 'BJJ';
+      const why = c[area] + ' of ' + t[area] + ' this week · ' + daysLeft + ' day' + (daysLeft === 1 ? '' : 's') + ' left.';
+      suggest('log:' + area, 'Log', area, 'Make time for a ' + label + ' session', why, Math.min(urgency, 1));
+    }
+  }
+  if (now.getDate() === daysInMonth(mk) && !incomeFor(mk)) {
+    suggest('log:income', 'Log', 'money', 'Close out ' + MONTHS[now.getMonth()],
+      'Confirm monthly income against your payslip and commissions.', 1.1);
+  }
+  if (dow >= 5 && state.gym.sessions.length && !physiqueScore().ratedThisWeek) {
+    suggest('physique', 'Rate', 'gym', 'Rate your physique', 'Add this week’s self-rating alongside your gym logs.', 0.2);
+  }
+  if (!state.checkins[dayKey(Date.now())]) {
+    suggest('checkin', 'Check in', 'life', 'Check in for today', 'Connect sleep and energy with your training ratings.', 0.32);
+  }
+  if (!out.length) suggest('log:win', 'Log', 'life', 'Capture a win', 'Record one thing that worked today.', 0.1);
+  return out.sort((a, b) => b.urgency - a.urgency).slice(0, 4);
 }
 
 /* ---------- recent activity (from the records themselves) ---------- */
@@ -581,29 +752,13 @@ function recentActivity(n = 8) {
   const items = [];
   state.gym.sessions.forEach(s => items.push({ date: s.date, pillar: 'gym', title: 'Gym', sub: s.muscles.map(cap).join(', ') || 'Session' }));
   bjjSessionsAll().forEach(s => items.push({ date: s.date, pillar: 'bjj', title: 'BJJ', sub: (s.notes || (Math.round(s.minutes) + ' min')).split('\n')[0] }));
-  state.sales.closes.forEach(c => items.push({ date: c.date, pillar: 'sales', title: 'Close', sub: '$' + c.cash.toLocaleString() + ' collected' }));
+  if (state.sales.active) state.sales.closes.forEach(c => items.push({ date: c.date, pillar: 'sales', title: 'Close', sub: '$' + c.cash.toLocaleString() + ' collected' }));
   const mDays = {};
-  state.career.meetings.forEach(m => { const k = dayKey(m.date); mDays[k] = mDays[k] || { date: m.date, n: 0 }; mDays[k].n++; });
+  creditedMeetings().forEach(m => { const k = dayKey(m.date); mDays[k] = mDays[k] || { date: m.date, n: 0 }; mDays[k].n++; });
   Object.values(mDays).forEach(d => items.push({ date: d.date, pillar: 'career', title: 'Gartner', sub: d.n + ' meeting' + (d.n > 1 ? 's' : '') }));
   state.money.incomes.forEach(i => items.push({ date: i.updated, pillar: 'money', title: 'Income', sub: mkLabel(i.monthKey) + ' · £' + Math.round(incomeTotal(i)).toLocaleString() }));
   state.wins.forEach(w => items.push({ date: w.date, pillar: 'life', title: 'Win', sub: w.title }));
   return items.sort((a, b) => b.date - a.date).slice(0, n);
-}
-
-/* ---------- calendar ---------- */
-function calendarDays(weeks = 16) {
-  const start = addWeeks(weekStartTs(), -(weeks - 1));
-  const days = [];
-  const gymBy = {}, bjjBy = {}, closeBy = {};
-  state.gym.sessions.forEach(s => { const k = dayKey(s.date); gymBy[k] = (gymBy[k] || 0) + 1; });
-  bjjSessionsAll().forEach(s => { const k = dayKey(s.date); bjjBy[k] = (bjjBy[k] || 0) + 1; });
-  state.sales.closes.forEach(s => { const k = dayKey(s.date); closeBy[k] = (closeBy[k] || 0) + 1; });
-  for (let i = 0; i < weeks * 7; i++) {
-    const d = new Date(start); d.setDate(d.getDate() + i);
-    const ts = d.getTime(), k = dayKey(ts);
-    days.push({ ts, k, gym: gymBy[k] || 0, bjj: bjjBy[k] || 0, close: closeBy[k] || 0, future: ts > Date.now() });
-  }
-  return days;
 }
 
 /* ---------- backups ---------- */
