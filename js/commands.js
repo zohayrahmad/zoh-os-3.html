@@ -3,7 +3,7 @@ const PAGES = {
   today:['Today','house'],train:['Training','gym'],money:['Money','wallet'],
   goals:['Goals','target'],review:['Review','chart-no-axes-combined']
 };
-const brand = `<span class="brand-symbol"><svg viewBox="0 0 48 40" fill="currentColor" aria-hidden="true"><path d="M0 3H11L24 26 37 3H48L27 39H21Z"/><path d="M16 3H32L24 17Z"/></svg></span><span>Zoh Vector</span>`;
+const brand = `<span class="brand-symbol"><svg viewBox="19 24 62 52" fill="currentColor" aria-hidden="true"><path d="M28 24H81L77 35 43 65H63L56 76H19L23 65 57 35H21Z"/><path opacity=".55" d="M67 65H79L72 76H60Z"/></svg></span><span>Zoh Vector</span>`;
 function userName(){return state.settings.name?.trim() || 'Zohayr';}
 function shell(){
   const nav=Object.entries(PAGES).map(([id,[label,glyph]])=>`<button data-act="tab" data-tab="${id}">${icon(glyph)}<span>${label}</span></button>`).join('');

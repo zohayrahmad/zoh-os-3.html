@@ -1,13 +1,13 @@
 /* Offline shell. Cache only known local resources and retire only Zoh OS
    caches on activation. No responses or cache keys contain user records. */
 const PREFIX = 'zoh-shell:' + self.registration.scope + ':';
-const CACHE = PREFIX + 'pages-vector';
+const CACHE = PREFIX + 'z-mark';
 const CORE = [
-  './index.html','./manifest.webmanifest',
-  ...['app', 'shell', 'insights', 'outcomes', 'capital', 'training', 'reflection', 'today', 'calendar', 'phone'].map(n=>'./css/'+n+'.css?v=pages-vector'),
-  ...['outcomes', 'reflection', 'signals', 'store', 'belt', 'model', 'icons', 'ui', 'screens', 'sheets', 'insights', 'capital', 'training', 'today', 'commands', 'calendar', 'pay', 'main'].map(n=>'./js/'+n+'.js?v=pages-vector'),
+  './index.html','./manifest.webmanifest?v=z-mark',
+  ...['app', 'shell', 'insights', 'outcomes', 'capital', 'training', 'reflection', 'today', 'calendar', 'phone'].map(n=>'./css/'+n+'.css?v=z-mark'),
+  ...['outcomes', 'reflection', 'signals', 'store', 'belt', 'model', 'icons', 'ui', 'screens', 'sheets', 'insights', 'capital', 'training', 'today', 'commands', 'calendar', 'pay', 'main'].map(n=>'./js/'+n+'.js?v=z-mark'),
   './assets/inter.woff2','./assets/plex-mono.woff2',
-  './icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png','./icons/icon.svg',
+  './icons/icon-192.png?v=z-mark','./icons/icon-512.png?v=z-mark','./icons/apple-touch-icon.png?v=z-mark','./icons/icon.svg?v=z-mark',
 ];
 const paths = new Set(CORE.map(path=>new URL(path,self.registration.scope).href));
 self.addEventListener('install', event => {
