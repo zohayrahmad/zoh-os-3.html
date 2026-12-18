@@ -116,3 +116,18 @@
 .pattern-pending .btn{margin-top:12px}
 .pattern-empty>div{margin-top:8px}
 @media(max-width:365px){.pattern-values>div{padding:9px}.pattern-progress span{flex-wrap:wrap}}
+
+#install-app{display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:0 8px;font-size:13px;font-weight:590;color:var(--accent);margin-left:auto}
+#install-app .ico{width:15px;height:15px}
+#install-app:not([hidden])+.tools{margin-left:0}
+.top-inner:has(#install-app:not([hidden])){gap:5px}
+@media(max-width:350px){#install-app .ico{display:none}#install-app{padding-inline:4px}}
+.install-heading{display:flex;gap:14px;align-items:center;background:var(--card-2);padding:14px;border-radius:16px}
+.install-heading b{display:block;font-size:18px;letter-spacing:-.035em;font-weight:610}
+.install-heading span{color:var(--text-2);font-size:13px}
+.add-steps{list-style:none;counter-reset:instruction;margin-block:18px}
+.add-steps li{position:relative;counter-increment:instruction;padding-left:38px;min-height:30px;font-size:14px;color:var(--text-2);line-height:1.55}
+.add-steps li+li{margin-top:14px}
+.add-steps li b{color:var(--text);font-weight:600}
+.add-steps li:before{content:counter(instruction);display:grid;place-items:center;color:var(--accent);border:1px solid var(--line-2);width:25px;height:25px;font-size:12px;font-weight:635;border-radius:50%;position:absolute;left:0;top:0}
+a.menu-line{color:var(--text);text-decoration:none}

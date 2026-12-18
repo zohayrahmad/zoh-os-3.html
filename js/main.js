@@ -370,3 +370,91 @@ function init(){
   }
 }
 init();
+
+(() => {
+  const standalone = matchMedia('(display-mode: standalone)');
+  const installed = () => standalone.matches || navigator.standalone === true;
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    navigator.platform==='MacIntel' && navigator.maxTouchPoints>1;
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  let promptEvent=null, justInstalled=false, offlineReady=false;
+  function phoneStatus() {
+    const el=document.querySelector('[data-install-status]');
+    if (el) el.textContent=offlineReady?'Ready for offline use':'Preparing offline access…';
+  }
+  function refreshInstall() {
+    const control=document.getElementById('install-app');
+    if (control) control.hidden=installed() || justInstalled;
+    if(draft?.kind==='installation') rerenderSheet();
+  }
+  addEventListener('beforeinstallprompt',e=>{
+    e.preventDefault();
+    promptEvent=e;
+    refreshInstall();
+  });
+  addEventListener('appinstalled',()=>{
+    justInstalled=true;
+    promptEvent=null;
+    refreshInstall();
+  });
+  standalone.addEventListener?.('change',refreshInstall);
+  const instructions = {
+    iphone:`<ol class="add-steps">
+      <li>Open this link in <b>Safari</b> and tap <b>Share</b>.</li>
+      <li>Choose <b>Add to Home Screen</b>. Leave <b>Open as Web App</b> on if shown.</li>
+      <li>Tap <b>Add</b>, then launch Zoh Vector from your home screen.</li>
+    </ol>`,
+    android:`<ol class="add-steps">
+      <li>Open this link in <b>Chrome</b> and tap the three-dot menu.</li>
+      <li>Choose <b>Add to Home screen</b> or <b>Install app</b>.</li>
+      <li>Confirm, then open Zoh Vector from the new icon.</li>
+    </ol>`
+  };
+  function installPanel(){
+    const done=installed()||justInstalled;
+    const primary=ios?'iphone':'android', other=ios?'android':'iphone';
+    const label=k=>k==='iphone'?'iPhone':'Android';
+    return sheetHead(done?'Zoh Vector':'Add to Home Screen')+
+      `<div class="install-heading"><img src="./icons/apple-touch-icon.png" width="54" height="54" alt="">
+      <div><b>${done?'Installed':'Zoh Vector'}</b>
+        <span data-install-status aria-live="polite">${offlineReady?'Ready for offline use':'Preparing offline access…'}</span>
+      </div></div>`+
+      (done?'':`${promptEvent?'<button class="btn block mt16" data-act="install-prompt">Install Zoh Vector</button>':''}
+      ${!ios&&!isAndroid?'<h3 class="mt16">Android</h3>':''}
+      ${instructions[primary]}
+      <details class="phone-info"><summary>Instructions for ${label(other)}</summary>${instructions[other]}</details>`)+
+      `<p class="note mt16">${done?'Your changes stay in this installation. Keep a backup before clearing site data or changing devices.':'Open the app online the first time. If moving from another app, export your latest JSON there. Launch Vector from its icon and restore your backup once.'}</p>
+      <button class="btn block line mt16" data-act="backup-menu">${icon('cloud')} Backups</button>
+      `;
+  }
+  function registerPhone(){
+    SHEETS.installation=installPanel;
+    const originalMenu=SHEETS.more;
+    SHEETS.more=()=>originalMenu()+menuRows([['installation','download','App installation']]);
+    ACTIONS.installation=()=>openDraft({kind:'installation'});
+    ACTIONS['install-prompt']=async()=>{
+      const event=promptEvent;
+      if(!event)return;
+      promptEvent=null;
+      try{await event.prompt();await event.userChoice;}
+      catch{toast('Use your browser menu to install Vector.');}
+      refreshInstall();
+    };
+    document.querySelector('.tools').insertAdjacentHTML('beforebegin',
+      '<button id="install-app" data-act="installation" aria-label="Install Zoh Vector">'+icon('download')+'Install</button>');
+    refreshInstall();
+    if('serviceWorker' in navigator) {
+      const checkOffline=async()=>{
+        try{
+          const reg=await navigator.serviceWorker.ready;
+          const key='zoh-shell:'+reg.scope+':pages-vector';
+          offlineReady=await caches.has(key);
+          phoneStatus();
+        }catch{}
+      };
+      checkOffline();
+      navigator.serviceWorker.addEventListener('controllerchange',checkOffline);
+    }
+  }
+  registerPhone();
+})();
