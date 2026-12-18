@@ -3,7 +3,22 @@ const PAGES = {
   today:['Today','house'],train:['Training','gym'],money:['Money','wallet'],
   goals:['Goals','target'],review:['Review','chart-no-axes-combined']
 };
-const brand = `<span class="brand-symbol"><svg viewBox="23 20 56 60" fill="currentColor" aria-hidden="true"><path d="M29 22H74V23.5L38 75.5H52C65 75.5 70 72 75 59H77L73 78H26V76.5L62 24.5H49C37 24.5 33 28 28 39H26Z"/></svg></span><span>Zoh Vector</span>`;
+const brand = `<span class="brand-symbol"><svg viewBox="19 19 62 62" aria-hidden="true">
+  <defs>
+    <linearGradient id="zEdge">
+      <stop stop-color="var(--z-edge)"/>
+      <stop offset="1" stop-color="var(--z-shade)"/>
+    </linearGradient>
+    <linearGradient id="zFace" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="var(--z-tip)"/>
+      <stop offset=".56" stop-color="var(--z-light)"/>
+      <stop offset="1" stop-color="var(--z-tip)"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#zEdge)" d="M21 35Q24 23 37 23H79L66 35Z"/>
+  <path fill="url(#zEdge)" transform="rotate(180 50 50)" d="M21 35Q24 23 37 23H79L66 35Z"/>
+  <path fill="url(#zFace)" d="M79 23C78 33 76 36 68 42L21 77C22 67 24 64 32 58Z"/>
+</svg></span><span>Zoh Vector</span>`;
 function userName(){return state.settings.name?.trim() || 'Zohayr';}
 function shell(){
   const nav=Object.entries(PAGES).map(([id,[label,glyph]])=>`<button data-act="tab" data-tab="${id}">${icon(glyph)}<span>${label}</span></button>`).join('');

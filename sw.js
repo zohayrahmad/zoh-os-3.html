@@ -1,13 +1,13 @@
 /* Offline shell. Cache only known local resources and retire only Zoh OS
    caches on activation. No responses or cache keys contain user records. */
 const PREFIX = 'zoh-shell:' + self.registration.scope + ':';
-const CACHE = PREFIX + 'onyx';
+const CACHE = PREFIX + 'fold';
 const CORE = [
-  './index.html','./manifest.webmanifest?v=onyx',
-  ...['app', 'shell', 'insights', 'outcomes', 'capital', 'training', 'reflection', 'today', 'calendar', 'phone'].map(n=>'./css/'+n+'.css?v=onyx'),
-  ...['outcomes', 'reflection', 'signals', 'store', 'belt', 'model', 'icons', 'ui', 'screens', 'sheets', 'insights', 'capital', 'training', 'today', 'commands', 'calendar', 'pay', 'main'].map(n=>'./js/'+n+'.js?v=onyx'),
+  './index.html','./manifest.webmanifest?v=fold',
+  ...['app', 'shell', 'insights', 'outcomes', 'capital', 'training', 'reflection', 'today', 'calendar', 'phone'].map(n=>'./css/'+n+'.css?v=fold'),
+  ...['outcomes', 'reflection', 'signals', 'store', 'belt', 'model', 'icons', 'ui', 'screens', 'sheets', 'insights', 'capital', 'training', 'today', 'commands', 'calendar', 'pay', 'main'].map(n=>'./js/'+n+'.js?v=fold'),
   './assets/inter.woff2','./assets/plex-mono.woff2',
-  './icons/icon-192.png?v=onyx','./icons/icon-512.png?v=onyx','./icons/apple-touch-icon.png?v=onyx','./icons/icon.svg?v=onyx',
+  './icons/icon-192.png?v=fold','./icons/icon-512.png?v=fold','./icons/apple-touch-icon.png?v=fold','./icons/icon.svg?v=fold',
 ];
 const paths = new Set(CORE.map(path=>new URL(path,self.registration.scope).href));
 self.addEventListener('install', event => {

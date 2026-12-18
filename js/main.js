@@ -415,7 +415,7 @@ init();
     const primary=ios?'iphone':'android', other=ios?'android':'iphone';
     const label=k=>k==='iphone'?'iPhone':'Android';
     return sheetHead(done?'Zoh Vector':'Add to Home Screen')+
-      `<div class="install-heading"><img src="./icons/apple-touch-icon.png?v=onyx" width="54" height="54" alt="">
+      `<div class="install-heading"><img src="./icons/apple-touch-icon.png?v=fold" width="54" height="54" alt="">
       <div><b>${done?'Installed':'Zoh Vector'}</b>
         <span data-install-status aria-live="polite">${offlineReady?'Ready for offline use':'Preparing offline access…'}</span>
       </div></div>`+
@@ -447,7 +447,7 @@ init();
       const checkOffline=async()=>{
         try{
           const reg=await navigator.serviceWorker.ready;
-          const key='zoh-shell:'+reg.scope+':onyx';
+          const key='zoh-shell:'+reg.scope+':fold';
           offlineReady=await caches.has(key);
           phoneStatus();
         }catch{}

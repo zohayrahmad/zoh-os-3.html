@@ -111,7 +111,8 @@ html{scroll-padding-bottom:110px}
 .top-inner,.brand,.tools,.main-nav,.main-nav button,.quick-add,.profile,.page-head {display:flex;align-items:center}
 .top-inner{height:var(--head);gap:16px}
 .brand {gap:9px;letter-spacing:-.062em;font-size:22px;font-weight:700;white-space:nowrap}
-.brand-symbol{width:30px;display:block;color:inherit}
+.brand-symbol{width:30px;display:block;--z-edge:#d1deff;--z-shade:#435ffc;--z-tip:#98afff;--z-light:#ecf7ff}
+:root[data-theme=light] .brand-symbol{--z-edge:#5076ff;--z-shade:#111c89;--z-tip:#3045ee;--z-light:#388eff}
 .main-nav{margin-inline:auto;gap:clamp(2px,1vw,18px)}
 .main-nav button{font-size:14px;font-weight:515;letter-spacing:-.02em;color:var(--text-2);padding:10px 14px;gap:8px;border-radius:13px;position:relative}
 .main-nav button.on{color:var(--accent);font-weight:625;background:color-mix(in srgb,var(--accent) 8%,transparent)}
