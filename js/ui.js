@@ -27,35 +27,7 @@ function fmtMonthYear(ts) { const d = new Date(ts); return MONTHS[d.getMonth()] 
 function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
 
 /* ---------- icons ---------- */
-const ICONS = {
-  gym: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
-  bjj: '<path d="M4 15h16"/><path d="M9 15l-2 5M15 15l2 5"/><path d="M5 15c0-5 3-10 7-10s7 5 7 10"/>',
-  career: '<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7M3 12.5h18"/>',
-  money: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
-  sales: '<circle cx="12" cy="12" r="9"/><path d="M14.8 8.6A3 3 0 0 0 12 7.2c-1.7 0-2.8 1-2.8 2.3 0 3.2 5.8 1.6 5.8 4.8 0 1.4-1.2 2.5-3 2.5a3.3 3.3 0 0 1-3-1.6M12 5.5v1.7m0 9.6v1.7"/>',
-  income: '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/>',
-  win: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a2 2 0 0 0 2 4h1M16 6h3a2 2 0 0 1-2 4h-1M12 13v4M8.5 20h7"/>',
-  life: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a2 2 0 0 0 2 4h1M16 6h3a2 2 0 0 1-2 4h-1M12 13v4M8.5 20h7"/>',
-  injury: '<path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/><path d="M12 10v4M10 12h4"/>',
-  pb: '<path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.4 6.8 19.2l1-5.9L3.5 9.2l5.9-.8z"/>',
-  review: '<path d="M4 19V10M10 19V5M16 19v-6M22 19H2"/>',
-  home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
-  train: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
-  goals: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
-  close: '<path d="M6 6l12 12M18 6L6 18"/>',
-  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-  alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.01"/>',
-  left: '<path d="M15 5l-7 7 7 7"/>',
-  right: '<path d="M9 5l7 7-7 7"/>',
-  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
-  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
-  cloud: '<path d="M7 18a4 4 0 0 1-.6-8A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 9.5z"/><path d="M12 11v6M9.5 14.5L12 17l2.5-2.5"/>',
-  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
-  flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
-};
-function icon(name, cls = '') { return '<svg viewBox="0 0 24 24" class="' + cls + '" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
+function icon(name, cls = '') { return '<svg viewBox="0 0 24 24" class="ico ' + cls + '" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
 const PILLAR_META = {
   gym: { name: 'Gym', color: 'var(--gym)', icon: 'gym' },
   bjj: { name: 'BJJ', color: 'var(--bjj)', icon: 'bjj' },
@@ -72,6 +44,7 @@ function liIcon(p, name) { return '<div class="li-icon" style="--c:' + pm(p).col
 let toastTimer = null, undoFn = null;
 function toast(msg, opts = {}) {
   const t = document.getElementById('toast');
+  t.classList.toggle('raised', !!draft);
   t.querySelector('.msg').textContent = msg;
   undoFn = opts.undo || null;
   t.classList.toggle('has-action', !!undoFn);
@@ -83,35 +56,52 @@ function runUndo() {
   if (!undoFn) return;
   const f = undoFn; undoFn = null;
   f();
-  document.getElementById('toast').classList.remove('show');
 }
-// Snapshot the whole state; restoring it is the undo.
-function withUndo(label, mutate) {
-  const before = JSON.stringify(state);
+function savedToast(label,before) {
+  const after=JSON.stringify(state);
+  toast(label,{undo:()=>{
+    if(after!==JSON.stringify(state))return toast('Your records changed. Undo skipped.');
+    state=JSON.parse(before);
+    if(saveState()){render();if(['meeting','settings'].includes(draft?.kind))rerenderSheet();toast('Undone');}
+  }});
+}
+function withUndo(label,mutate) {
+  const before=JSON.stringify(state);
   mutate();
-  saveState();
-  render();
-  toast(label, { undo: () => { state = JSON.parse(before); saveState(); render(); toast('Undone'); } });
+  if(!saveState())return false;
+  render();savedToast(label,before);
+  return true;
 }
 
-/* ---------- sheet ---------- */
-let sheetOnClose = null;
-function openSheet(html, onClose) {
-  const bg = document.getElementById('sheetBg');
-  document.getElementById('sheet').innerHTML = '<div class="grabber"></div>' + html;
-  bg.classList.add('open');
-  document.body.style.overflow = 'hidden';
-  sheetOnClose = onClose || null;
-  document.getElementById('sheet').scrollTop = 0;
+let sheetOnClose=null, restoreFocus=null;
+function openSheet(html,onClose){
+  hideTip();
+  const sheet=document.getElementById('sheet');
+  if(!sheetOnClose)restoreFocus=document.activeElement;
+  undoFn=null;
+  document.getElementById('toast').classList.remove('show');
+  sheet.innerHTML='<div class="grabber"></div>'+html;
+  document.getElementById('sheetBg').classList.add('open');
+  document.getElementById('workspace').inert=true;
+  document.body.style.overflow='hidden';
+  sheetOnClose=onClose;
+  sheet.scrollTop=0;
+  const first=sheet.querySelector('input[data-f="title"],input[data-f="name"]');
+  (first||sheet).focus({preventScroll:true});
 }
 function closeSheet() {
+  document.getElementById('toast').classList.remove('raised');
   document.getElementById('sheetBg').classList.remove('open');
+  document.getElementById('workspace').inert=false;
   document.body.style.overflow = '';
-  if (sheetOnClose) { const f = sheetOnClose; sheetOnClose = null; f(); }
+  if(restoreFocus?.isConnected)restoreFocus.focus({preventScroll:true});
+  restoreFocus=null;
+  document.getElementById('sheet').replaceChildren();
+  if (sheetOnClose) { const f = sheetOnClose; sheetOnClose = null; f(); queueMicrotask(() => { if(!draft)syncDevice(); }); }
 }
 function sheetHead(title, back) {
   return (back ? '<button class="back" data-act="' + back + '">' + '‹ Back</button>' : '') +
-    '<div class="sheet-head"><div class="sheet-title">' + esc(title) + '</div>' +
+    '<div class="sheet-head"><div id="sheet-title" class="sheet-title">' + esc(title) + '</div>' +
     '<button class="sheet-close" data-act="sheet-close" aria-label="Close">' + icon('close') + '</button></div>';
 }
 
@@ -144,7 +134,7 @@ function niceMax(v) {
 }
 /* Column chart. bars: [{ label, value, color?, tip, highlight? }] */
 function columnChart(bars, opts = {}) {
-  const W = 340, H = opts.height || 150, padT = 18, padB = 22, padL = opts.axis ? 30 : 4;
+  const W = 340, H = opts.height || 150, padT = 18, padB = 22, padL = opts.axis ? 44 : 4;
   const max = niceMax(Math.max(opts.target || 0, ...bars.map(b => b.value), 1));
   const n = bars.length, slot = (W - padL - 4) / n, bw = Math.min(24, slot * 0.62);
   const ih = H - padT - padB, y = v => padT + ih - (v / max) * ih;
@@ -164,7 +154,7 @@ function columnChart(bars, opts = {}) {
     s += '<text class="axis" x="' + cx + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(b.label) + '</text>';
     s += '<rect class="hit" x="' + (cx - slot / 2) + '" y="0" width="' + slot + '" height="' + H + '" data-tip="' + esc(b.tip || '') + '"/>';
   });
-  return '<div class="chart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(opts.aria || '') + '">' + s + '</svg></div>';
+  return '<div class="chart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="group" aria-label="' + esc(opts.aria || '') + '">' + s + '</svg></div>';
 }
 function roundTopRect(x, y, w, h, r) {
   return 'M' + x + ',' + (y + h) + 'V' + (y + r) + 'Q' + x + ',' + y + ' ' + (x + r) + ',' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + y + ' ' + (x + w) + ',' + (y + r) + 'V' + (y + h) + 'Z';
@@ -172,7 +162,7 @@ function roundTopRect(x, y, w, h, r) {
 /* Stacked columns with a 2px surface gap between segments.
    cols: [{ label, segs: [{ key, value }], tip }], series: [{ key, label, color }] */
 function stackedChart(cols, series, opts = {}) {
-  const W = 340, H = opts.height || 170, padT = 18, padB = 22, padL = 34;
+  const W = 340, H = opts.height || 170, padT = 18, padB = 22, padL = 43;
   const totals = cols.map(c => sum(c.segs, s => s.value));
   const max = niceMax(Math.max(opts.target || 0, ...totals, 1));
   const n = cols.length, slot = (W - padL - 4) / n, bw = Math.min(24, slot * 0.62);
@@ -203,7 +193,7 @@ function stackedChart(cols, series, opts = {}) {
   });
   const legend = '<div class="legend">' + series.filter(se => cols.some(c => c.segs.some(sg => sg.key === se.key && sg.value > 0)))
     .map(se => '<span><i style="--c:' + se.color + '"></i>' + esc(se.label) + '</span>').join('') + '</div>';
-  return '<div class="chart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(opts.aria || '') + '">' + s + '</svg></div>' + legend;
+  return '<div class="chart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="group" aria-label="' + esc(opts.aria || '') + '">' + s + '</svg></div>' + legend;
 }
 function tipRows(title, rows) {
   return '<b>' + esc(title) + '</b>' + rows.map(r => '<div class="tr"><span>' + (r.color ? '<i style="--c:' + r.color + '"></i>' : '') + esc(r.label) + '</span><span>' + esc(r.value) + '</span></div>').join('');
