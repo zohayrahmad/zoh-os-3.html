@@ -111,7 +111,10 @@ function deleteOutcome(el) {
 }
 function registerOutcomes() {
   SHEETS.goal=outcomeEditor;
+  SHEETS.connect=connectSheet;
   Object.assign(ACTIONS,{
+    connect:openConnect,'connect-save':saveConnect,
+    'connect-toggle':el=>{const r=draft.rows[+el.dataset.i];r.on=!r.on;rerenderSheet();},
     'goal-add':()=>openGoal(),'add-legacy':()=>openGoal(),
     'goal-edit':el=>openGoal(el.dataset.id),
     'goal-update':el=>openGoal(el.dataset.id,true),
@@ -137,6 +140,7 @@ function registerOutcomes() {
     'goal-save':saveOutcome,'goal-delete':deleteOutcome,'goal-toggle':toggleOutcome,
   });
   document.addEventListener('change',e=>{
+    if(draft?.kind==='connect'&&e.target.dataset.connect!=null){draft.rows[+e.target.dataset.connect].year=Number(e.target.value);return;}
     if (draft?.kind!=='goal'||e.target.dataset.f!=='metric') return;
     const existing=outcomeFor(draft.id)?.outcome;
     if(draft.start.length===7) draft.start+='-01';
@@ -268,8 +272,9 @@ function outcomeDirection(o,f) {
       return gap+' left in '+plural(f.days,'day')+'. Consider extending the deadline instead of stacking sessions.';
   }
   if(f.days<=7)return gap+' left '+(f.days===1?'today.':'in '+f.days+' days.');
-  if(f.m.count&&f.remaining/(f.days/7)<1)return gap+' in '+f.days+' days. That’s one every '+Math.floor(f.days/f.remaining)+' days.';
-  const next=o.metric==='hours'?hours(f.remaining*7/f.days):outcomeAmount(o,f.next);
+  const whole=f.m.count||(o.metric==='manual'&&Number.isInteger(o.target)&&Number.isInteger(f.current));
+  if(whole&&f.remaining/(f.days/7)<1)return gap+' in '+f.days+' days. That’s one every '+Math.floor(f.days/f.remaining)+' days.';
+  const next=o.metric==='hours'?hours(f.remaining*7/f.days):outcomeAmount(o,whole?Math.ceil(f.next):f.next);
   return 'At a steady pace, aim for '+next+' over the next 7 days.';
 }
 function salesMetricPaused(key){
@@ -295,16 +300,8 @@ function outcomeSignal(){
    actual progress and the contrasting tick shows elapsed time. Stock values
    and monthly bests have no straight-line assumption. */
 function outcomeScale(o,f) {
-  const n=f.m.count&&o.target<=24 ? o.target : 32;
   const marker=f.expected!=null && f.pace>0 && f.pace<1;
-  return `<div class="oc-scale" aria-hidden="true">
-    <div style="width:${f.share*100}%"></div>
-    ${Array.from({length:n-1},(_,i)=>`<i style="left:${(i+1)*100/n}%"></i>`).join('')}
-    ${marker?`<b style="left:${f.pace*100}%"></b>`:''}
-  </div>
-  <div class="oc-meta"><span>${f.reached?100:Math.min(99,Math.round(f.share*100))}% reached</span>
-    <span>${marker?'<i></i>'+Math.round(f.pace*100)+'% of time used':f.past?'Ended ':f.pending?'Starts ':'Due '}${marker?'':fmtDate(dateInputToTs(f.pending?f.start:f.due))}</span>
-  </div>`;
+  return `<div class="oc-scale" aria-hidden="true"><div style="width:${f.share*100}%"></div>${marker?`<b style="left:${f.pace*100}%"></b>`:''}</div>`;
 }
 function outcomeDetails(o,f) {
   const facts=[fmtDate(dateInputToTs(f.start))+' – '+fmtDate(dateInputToTs(f.due))];
@@ -318,7 +315,7 @@ function outcomeDetails(o,f) {
   else if(!f.m.monthly&&!f.past&&!f.pending&&!f.reached&&o.metric!=='portfolio'&&o.metric!=='manual')
     facts.push('An estimate needs 14 complete days and activity on four days spanning at least a week, including one in the past fortnight.');
   const readings=o.metric==='manual'?Object.entries(o.readings||{}).filter(([d])=>d>=f.start&&d<=f.due&&d<=f.today).sort(([a],[b])=>b.localeCompare(a)):[];
-  return `<details class="oc-extra"><summary>${icon('chart-spline')}${f.projection?'Estimate · '+fmtDate(dateInputToTs(f.projection)):readings.length?'Recent totals':'How it’s measured'}${icon('chevron-down')}</summary>
+  return `<details class="more"><summary>${f.projection?'Likely '+fmtDate(dateInputToTs(f.projection)):f.past?'Ended '+fmtDate(dateInputToTs(f.due)):'Due '+fmtDate(dateInputToTs(f.due))}</summary>
     ${facts.map(text=>`<p class="note">${esc(text)}</p>`).join('')}
     ${readings.slice(0,6).map(([date,value])=>`<div class="row between small"><span>${fmtDate(dateInputToTs(date))}</span><b>${esc(outcomeAmount(o,value))}</b></div>`).join('')}
     </details>`;
@@ -326,70 +323,104 @@ function outcomeDetails(o,f) {
 function outcomeButton(g,action,text,cls='') {
   return `<button class="${cls}" data-act="${action}" data-id="${esc(g.id)}">${text}</button>`;
 }
-function outcomeRow(g) {
-  const edit=`<span>${esc(g.name)}${g.locked?icon('lock'):''}</span><small>${g.done?'Achieved'+(g.hitDate?' · '+fmtDate(g.hitDate):''):g.previousOutcome?'Reconnect measure':'Link a measure'}</small>`;
-  return `<div class="oc-row"><button class="oc-check" data-act="goal-toggle" data-id="${esc(g.id)}" aria-label="${g.done?'Reopen':'Complete'} ${esc(g.name)}" aria-pressed="${g.done}"><span>${g.done?icon('check'):''}</span></button>
-    ${outcomeButton(g,'goal-edit',edit,'oc-row-title')}
-    <button class="icon-btn" data-act="goal-edit" data-id="${esc(g.id)}" aria-label="Edit ${esc(g.name)}">${icon('pencil')}</button></div>`;
+function goalTick(g) {
+  return `<button class="tick ${g.done?'on':''}" data-act="goal-toggle" data-id="${esc(g.id)}" aria-label="${g.done?'Reopen':'Complete'} ${esc(g.name)}" aria-pressed="${!!g.done}">${g.done?icon('check'):''}</button>`;
 }
+function outcomeRow(g) {
+  const hint=goalHint(g), be=hint?.belt?beltEstimate():null;
+  const sub=g.done?'Achieved'+(g.hitDate?' '+fmtDate(g.hitDate):''):be?`${be.pct}% ready by the Mat Log model`:hint?.metric?goalHintDetail(hint):g.previousOutcome?'Tracking disconnected':'Tick it off when you get there';
+  return `<div class="line goal">${goalTick(g)}<button class="line-main" data-act="${be?'goto:train:bjj':'goal-edit'}" data-id="${esc(g.id)}"><b>${esc(g.name)}</b><small>${esc(sub)}</small>
+    ${be?`<span class="oc-scale thin" data-room="bjj" aria-hidden="true"><span style="width:${be.pct}%"></span></span>`:''}</button>
+    ${hint?.metric?`<button class="btn sm ghost" data-act="goal-suggest" data-id="${esc(g.id)}">Track</button>`:''}</div>`;
+}
+const GOAL_ROOMS={gym:'gym',bjj:'bjj',hours:'bjj',meetings:'career',sales:'money',cash:'money',portfolio:'money',income:'money',manual:'life'};
 function outcomeCard({g,f}) {
-  const o=g.outcome;
-  if(salesMetricPaused(o.metric)) {
-    return `<article class="oc-measure"><div class="row between"><h2>${esc(g.name)}</h2>
-      ${outcomeButton(g,'goal-edit','Edit','btn sm ghost')}</div>
-      <p class="note mt8">Remote sales paused. Resume in Money → Overview.</p></article>`;
-  }
-  const status=f.reached?'good':f.behind||f.slipping||f.past?'warn':'accent';
-  const btn=f.reached ? outcomeButton(g,'goal-toggle',icon('check')+' Confirm achievement','btn sm') :
-    f.pending||f.past ? outcomeButton(g,'goal-edit','Edit dates','btn sm ghost') :
-    outcomeButton(g,f.m.action,icon('plus')+' '+f.m.cta,'btn sm ghost');
-  const amount=esc(outcomeAmount(o,f.current,true)), target=esc(outcomeAmount(o,o.target));
-  const name=esc(g.name);
-  return `<article class="oc-measure">
-    <div class="row between"><span class="oc-kicker">${f.m.label}</span>
-      <span class="oc-state" style="color:var(--${status})">${f.status}</span></div>
-    <div class="row between oc-title"><h2>${name} ${g.locked?icon('lock'):''}</h2>
-      <button class="icon-btn" data-act="goal-edit" data-id="${esc(g.id)}" aria-label="Edit ${name}">${icon('pencil')}</button></div>
-    <div class="oc-value"><b>${amount}</b> <span>of ${target}</span></div>
+  const o=g.outcome, room=GOAL_ROOMS[o.metric];
+  const tone=f.reached?'good':f.behind||f.slipping||f.past?'warn':'';
+  const btn=f.reached ? outcomeButton(g,'goal-toggle',icon('check')+'Confirm it','btn sm') :
+    f.pending||f.past ? outcomeButton(g,'goal-edit','Change dates','btn sm ghost') :
+    outcomeButton(g,f.m.action,f.m.cta,'btn sm ghost');
+  return `<article class="goal-card" data-room="${room}">
+    <div class="row between"><h3><button data-act="goal-edit" data-id="${esc(g.id)}" aria-label="Edit ${esc(g.name)}">${esc(g.name)}</button></h3><span class="tag ${tone}">${f.status}</span></div>
+    <div class="goal-value"><b>${esc(outcomeAmount(o,f.current,true))}</b> of ${esc(outcomeAmount(o,o.target))}</div>
     ${outcomeScale(o,f)}
-    <p class="oc-pace">${esc(outcomeDirection(o,f))}</p>
-    ${btn}
-    ${outcomeDetails(o,f)}
+    <p class="note">${esc(outcomeDirection(o,f))}</p>
+    <div class="row between">${outcomeDetails(o,f)}${btn}</div>
   </article>`;
+}
+function winRow(w){
+  const tag=w.auto?'div':'button';
+  return `<${tag} ${w.auto?'':'data-act="edit" data-kind="win" data-id="'+esc(w.id)+'"'} class="line win"><i class="dot" data-room="${w.pillar==='sales'?'money':w.pillar}"></i>
+    <span class="line-main"><b>${esc(w.title)}</b></span><span class="line-side">${fmtDay(w.date)}</span></${tag}>`;
 }
 function outcomeWins(){
   const wins=allWins();
   const filtered=ui.winFilter==='auto'?wins.filter(w=>w.auto):ui.winFilter==='banked'?wins.filter(w=>!w.auto):wins;
-  const row=w=>{
-    const tag=w.auto?'div':'button';
-    return `<${tag} ${w.auto?'':'data-act="edit" data-kind="win" data-id="'+esc(w.id)+'"'} class="list-item${w.auto?'':' tap'}">
-      ${liIcon(w.pillar,'win')}<span class="li-main"><span class="li-title wrap">${esc(w.title)}</span>
-      <span class="li-sub">${fmtDate(w.date)}${w.auto?' · Automatic':''}</span></span></${tag}>`;
-  };
-  const filter=seg('wins',ui.winFilter,[['all','All'],['auto','Automatic'],['banked','Banked']]);
-  return card('Win vault <small>'+wins.length+'</small>',filter+
-    (filtered.length?moreList('wins',filtered,6,row):'<p class="note">No wins in this view yet.</p>'),
-    {cls:'oc-wins',right:'<button class="card-link" data-act="log:win">'+icon('plus')+' Bank a win</button>'});
+  return card('Win vault',seg('wins',ui.winFilter,[['all','All '+wins.length],['auto','Found for you'],['banked','Banked']])+
+    (filtered.length?moreList('wins',filtered,6,winRow):'<p class="note mt12">Bank something that went well and it stays here.</p>'),{right:sectionLink('log:win','Bank a win')});
 }
 function outcomeXp(){
   const xp=totalXP(),lv=levelFromXP(xp),rank=rankFor(lv.level);
-  return card(null,`<details class="oc-extra"><summary>${icon('trophy')} ${rank.name} · Level ${lv.level}
-    <span>${xp.toLocaleString('en-GB')} XP</span>${icon('chevron-down')}</summary>
-    ${xpBreakdown().map(r=>`<div class="row between small"><span>${r.label}<span class="note"> · ${esc(r.note)}</span></span><b>${r.xp.toLocaleString('en-GB')}</b></div>`).join('')}
-    <p class="note">${lv.xpNeeded-lv.xpInLevel} XP to level ${lv.level+1}. You earn XP from logs, reviews, milestones and meeting targets.</p>
-  </details>`,{cls:'oc-xp'});
+  return card('Level '+lv.level,`<p class="note">${rank.name}. ${(lv.xpNeeded-lv.xpInLevel).toLocaleString('en-GB')} XP to level ${lv.level+1}.</p>
+    <div class="part-bar big"><i style="width:${100*lv.xpInLevel/lv.xpNeeded}%"></i></div>
+    <details class="more"><summary>Where ${xp.toLocaleString('en-GB')} XP came from</summary>${xpBreakdown().map(r=>`<div class="xp-row"><span><b>${r.label}</b><small>${esc(r.note)}</small></span><b>${r.xp.toLocaleString('en-GB')}</b></div>`).join('')}
+    <p class="note">Hitting targets earns more than logging.</p></details>`);
+}
+function winSky(){
+  const wins=allWins(), now=monthKey(Date.now());
+  return monthSpan(firstDataMonth()).map(mk=>{
+    const list=wins.filter(w=>monthKey(w.date)===mk);
+    return {mk,home:mk===now,tick:MONTHS[Number(mk.slice(5))-1],value:list.length,name:mkLong(mk),text:plural(list.length,'win'),
+      read:{label:mkLong(mk),value:list.length,unit:list.length===1?'win':'wins',line:esc(list.slice(0,2).map(w=>w.title).join('. '))||'No wins recorded.'}};
+  });
 }
 function renderGoals(){
-  const measured=measuredOutcomes();
-  const items=state.legacy.items,open=items.filter(g=>!g.done&&!g.outcome);
+  setRoom('life');
+  const linked=measuredOutcomes(), isPaused=({g})=>salesMetricPaused(g.outcome.metric), measured=linked.filter(x=>!isPaused(x)), paused=linked.filter(isPaused), items=state.legacy.items, open=items.filter(g=>!g.done&&!g.outcome);
   const done=items.filter(g=>g.done).sort((a,b)=>(b.hitDate||0)-(a.hitDate||0));
-  const add='<button class="btn sm" data-act="goal-add">'+icon('plus')+' Add goal</button>';
-  const empty='<p class="note">Pick a result you want to reach. Link it to a log so progress updates as you go.</p>';
-  let left=card('Active goals <small>'+(measured.length+open.length)+'</small>',
-    measured.map(outcomeCard).join('')+(measured.length?'':open.length?'<p class="note oc-helper">Link a goal to existing logs for automatic progress and a pace check.</p>':empty)+
-    open.map(g=>outcomeRow(g)+goalContext(g)).join(''),{right:add,cls:'oc-goals'});
-  if(done.length)left+=card('Achieved',moreList('achieved',done,3,outcomeRow));
-  document.getElementById('screen-goals').innerHTML=pageHead('Goals','Goals & wins')+splitPanels(left+SIDE+outcomeWins()+outcomeXp());
+  const ready=connectable(), year=yearNow(), wins=allWins().filter(w=>new Date(w.date).getFullYear()===year), sky=winSky();
+  const total=measured.length+open.length, el=document.getElementById('screen-goals');
+  const top=pivot('goals',ui.goals,[['horizon','Horizon'],['goals','Goals'],['wins','Wins']],`<button class="pivot-tool" data-act="goal-add" aria-label="Add a goal">${icon('plus')}</button>`);
+  if(ui.goals==='horizon'){setRoom('career');el.innerHTML=top+horizonView();return;}
+  let h=ui.goals==='goals'?top+`<div class="hero plain"><div class="read">${reading({label:'In play',value:total,unit:total===1?'goal':'goals',line:`${measured.length?`${measured.length} tracking ${measured.length===1?'itself':'themselves'} from what you log.`:'None of them track themselves yet.'} ${done.length} achieved.`})}</div></div>`:roomField({top,
+    read:{label:'Wins in '+year,value:wins.length,unit:wins.length===1?'win':'wins',line:`${plural(wins.filter(w=>w.auto).length,'win')} found for you, ${wins.filter(w=>!w.auto).length} you banked.`},
+    picture:skyline('wins',sky,{label:'Wins by month'}),axis:monthAxis(sky)});
+  h+='<div class="content">';
+  if(ui.goals==='wins'){el.innerHTML=h+outcomeWins()+outcomeXp()+'</div>';return;}
+  if(ready.length)h+=`<section class="card cta"><div><h2>${ready.length===1?'One goal':ready.length+' goals'} can track ${ready.length===1?'itself':'themselves'}</h2><p class="note">Vector already has the numbers. Connect ${ready.length===1?'it':'them'} once and progress updates as you log.</p></div><button class="btn" data-act="connect">Connect ${ready.length===1?'it':'them'}</button></section>`;
+  h+=card('In play',(measured.map(outcomeCard).join('')+open.map(outcomeRow).join(''))||'<p class="note">Pick a result you want. Vector can count it from what you already log.</p>',{right:sectionLink('goal-add','Add')});
+  if(paused.length)h+=card('Paused with sales','<p class="note">These count sales, which is off. Turn it on in Money or Settings and they carry on where they left off.</p>'+paused.map(({g})=>lineItem(`data-act="goal-edit" data-id="${esc(g.id)}"`,esc(g.name),'','Edit')).join(''));
+  if(done.length)h+=card('Achieved',moreList('achieved',done,3,outcomeRow));
+  el.innerHTML=h+'</div>';
+}
+
+/* Connect several goals in one go. Names, locks and records stay as they are. */
+function connectable(){
+  return state.legacy.items.map(g=>({g,hint:goalHint(g)})).filter(x=>x.hint?.metric);
+}
+function connectSheet(){
+  const years=[yearNow(),yearNow()+1,yearNow()+2,yearNow()+3];
+  return sheetHead('Connect your goals')+'<p class="note">Check each target and pick a finish date. You can change both later.</p>'+
+    draft.rows.map((r,i)=>`<div class="connect ${r.on?'':'off'}" data-room="${GOAL_ROOMS[r.metric]}"><button class="tick ${r.on?'on':''}" data-act="connect-toggle" data-i="${i}" aria-pressed="${r.on}" aria-label="Include ${esc(r.name)}">${r.on?icon('check'):''}</button>
+      <div><b>${esc(r.name)}</b><small>${r.metric==='manual'?`${r.target.toLocaleString('en-GB')} ${esc(r.unit)}. You update the count.`:`£${r.target.toLocaleString('en-GB')}, from your ${r.metric==='income'?'best month':'portfolio'}.`}</small></div>
+      <select class="select" data-connect="${i}" aria-label="Finish by, ${esc(r.name)}">${years.map(y=>`<option value="${y}" ${y===r.year?'selected':''}>End ${y}</option>`).join('')}</select></div>`).join('')+
+    `<div class="sheet-foot"><button class="btn block" data-act="connect-save" ${draft.rows.some(r=>r.on)?'':'disabled'}>Connect ${plural(draft.rows.filter(r=>r.on).length,'goal')}</button></div>`;
+}
+function openConnect(){
+  // A deadline a few days away is no use, so late in the year aim at the next one.
+  const year=yearNow()+(new Date().getMonth()>=9?1:0);
+  openDraft({kind:'connect',rows:connectable().map(({g,hint})=>({id:g.id,name:g.name,metric:hint.metric,target:hint.target,unit:hint.unit||'',year,on:true}))});
+}
+function saveConnect(){
+  const rows=draft.rows.filter(r=>r.on);
+  if(!rows.length)return;
+  if(commit(plural(rows.length,'goal')+' connected',()=>{
+    for(const r of rows){
+      const g=outcomeFor(r.id);
+      if(!g||g.outcome||g.done)continue;
+      g.outcome={metric:r.metric,target:r.target,start:r.metric==='income'?(incomesSorted()[0]?.monthKey||monthKey(Date.now()))+'-01':todayIso(),due:r.year+'-12-31',...(r.unit?{unit:r.unit}:{})};
+    }
+  }))closeSheet();
 }
 
 /* Suggestions explain the possible source. They never silently rewrite
@@ -428,9 +459,4 @@ function linkedGoalSignal(){
   const items=state.legacy.items.map(g=>({g,h:goalHint(g)})).filter(x=>x.h?.metric);
   const item=items.find(x=>x.h.metric==='income')||items[0];
   return item&&{title:item.g.name,detail:goalHintDetail(item.h),action:'goal-suggest',id:String(item.g.id),label:'Set up tracking',urgency:.51};
-}
-function goalContext(g){
-  const h=goalHint(g);
-  if(!h)return '';
-  return `<div class="oc-suggest"><span>${esc(goalHintDetail(h))}</span>${outcomeButton(g,h.belt?'goto:train:bjj':'goal-suggest',h.belt?'BJJ details':'Connect','card-link')}</div>`;
 }

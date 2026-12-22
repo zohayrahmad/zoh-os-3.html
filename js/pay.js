@@ -17,24 +17,8 @@ function yearReceipt() {
 
 function salesPreference() {
   const on = state.sales.active;
-  return card(null,`<div class="sales-toggle"><div>${icon('sales')}</div>
-    <div><b>Remote sales</b><small>${on?'On · tracking closes and commission':'Off · saved closes kept'}</small></div>
+  return card(null,`<div class="toggle sales-toggle"><div><b>Remote sales</b><small>${on?'Counts closes, commission and a weekly target.':'Off. Your closes are saved, and sales stays out of your score, reviews, goals and charts.'}</small></div>
     ${draftSwitch('sales','Remote sales',on,'toggle-sales')}</div>`,{cls:'sales-card'});
-}
-
-function payOutlook() {
-  const mk = monthKey(Date.now());
-  // The last completed quarter can still be waiting for its pay month.
-  const quarters = [-1,0].map(d=>quarterBonus(addQuarters(quarterOf().key,d)))
-    .filter(q=>q.payMonth>=mk && !incomeFor(q.payMonth));
-  if (!quarters.length) return '';
-  const first = quarters.find(q=>q.pay>0) || quarters[0];
-  const rows = quarters.map(q=>`<div class="pay-line"><span>${q.label}<small>${q.pay}% payout</small></span>
-    <span>${mkLabel(q.payMonth)}<small>${q.count} meetings</small></span>
-    <b>${cashLabel(q.takeHome)}</b></div>`).join('');
-  return `<details class="phone-info outlook"><summary>${icon('calendar')}${mkLabel(first.payMonth)} bonus <b>${cashLabel(first.takeHome)} est.</b></summary>
-    ${rows}<p>Estimated pay with base · ${quarters.map(q=>mkLabel(q.payMonth)+' '+cashLabel(state.money.baseMonthly+q.takeHome)).join(' · ')}</p><p>Based on meetings logged so far and ${state.career.gartner.takeHome}% take-home. Paid two months after quarter end. Add the actual payment to Income when it arrives.</p>
-    <button class="card-link" data-act="goto:money:gartner">See Gartner milestones ${icon('right')}</button></details>`;
 }
 
 function meetingStep(mk, n = meetingsInMonth(mk)) {
@@ -42,32 +26,40 @@ function meetingStep(mk, n = meetingsInMonth(mk)) {
   return `<div class="meeting-step">${button(-1)}<output aria-label="Meetings for ${mkLabel(mk)}">${n}</output>${button(1)}</div>`;
 }
 
+/* The ribbon climbs where the payout steps up. Past today it turns to glass,
+   so dragging along it answers "what if I book more?" */
+function gartnerLadder(g) {
+  const n = Math.max(g.maxMeetings, g.count), days = capitalWorkdays(Date.now(), quarterBounds(g.key).end);
+  const steps = Object.fromEntries(g.steps.map(s => [s.meetings, s]));
+  const items = Array.from({length:n}, (_, i) => {
+    const at = i+1, q = meetingScenario(g, at-g.count), step = steps[at];
+    const net = at <= g.count ? g.onTarget * payoutPct(at*100/g.qTarget) / 100 * (state.career.gartner.takeHome ?? 100) / 100 : q.net;
+    const pay = payoutPct(at*100/g.qTarget), more = at-g.count;
+    const line = more <= 0 ? `You are past this. ${pay ? pay+'% payout from here.' : 'No bonus below 100%.'}` :
+      `${pay ? pay+'% payout' : 'No bonus yet'}, ${q.netGain > 0 ? gbp2(q.netGain)+' more than now' : 'same as now'}. ${more} more ${more===1?'meeting':'meetings'} in ${plural(days,'weekday')}.`;
+    return {value: pay, hit: at <= g.count, ghost: at > g.count, flag: step ? step.pay+'%' : '', name: at+' meetings', text: gbp2(net)+'. '+line,
+      read:{label:`If you finish on ${at}`, value:gbp2(net), line}};
+  });
+  return skyline('ladder', items, {now: Math.max(0, g.count-1), kind:'ladder', max:150, thick:34, top:52, bottom:38, label:'What a different number of meetings would pay'});
+}
 function gartnerView() {
-  const g = gartnerNow(), mk = monthKey(Date.now());
-  const steps = g.steps.map(t=>{
-    const hit = t.pay<=g.pay;
-    return `<div class="tier ${hit?'met':g.next===t?'upcoming':''}">
-      <span>${t.at}% target</span><b>${t.meetings} <small>mtgs</small></b>
-      <div>${hit?icon('check'):''}${t.pay}% pay</div></div>`;
-  }).join('');
-  let h = card(null,`<div class="pay-header"><span>${g.label} · est. take-home</span><span>${icon('calendar')}${mkLabel(g.payMonth)}</span></div>
-    <strong>${gbp2(g.takeHome)}</strong><div class="pay-gross">${gbp2(g.amount)} gross · ${state.career.gartner.takeHome}% kept</div>
-    <div class="tier-header"><b>${g.count} / ${g.qTarget} meetings</b><span>${+(g.att.toFixed(1))}% attained</span></div>
-    <div class="tiers">${steps}</div>
-    <div class="tier-foot">${g.pay ? `${g.pay}% payout${g.next?' until you reach '+g.next.meetings+' meetings':' · maximum reached'}` : 'No bonus below 100% of target'}</div>`,{cls:'pay-hero'});
-  h += card('Meetings',g.monthly.map(m=>`<div class="meeting-line">
-    <button data-act="open-month" data-month="${m.mk}"><b>${mkLabel(m.mk)}</b>
-    <small>${m.future?'Booked ahead':m.mk===mk?'This month':m.count>=g.target?'Target met':plural(g.target-m.count,'meeting')+' short'}</small></button>
-    ${meetingStep(m.mk,m.count)}</div>`).join(''),{cls:'meeting-card',
-    right:`<button class="btn sm ghost" data-act="log:meeting">${icon('calendar-days')} All months</button>`});
-  h += capitalPanel('gartner') + SIDE + insightPanel('gartner');
+  const g = gartnerNow(), mk = monthKey(Date.now()), q = capitalQuarter();
+  const line = g.next ? `${g.count} of ${g.qTarget} meetings. ${g.next.meetings-g.count} more lifts it to ${g.next.pay}%, worth ${gbp2(q.netGain)}${g.pay?' extra':''}.` : `${g.count} meetings. You are at the 150% cap.`;
+  let h = roomField({
+    top: moneyPivot(),
+    read: {label:`${g.label} bonus, paid ${mkLong(g.payMonth)}`, value:gbp2(g.takeHome), line},
+    picture: gartnerLadder(g), axis:`<p class="field-note">Each dot is a meeting. Drag along to see what more would pay.</p>`,
+  });
+  h += '<div class="content">' + card('Meetings',g.monthly.map(m=>`<div class="meeting-line">
+    <button data-act="open-month" data-month="${m.mk}"><b>${mkLong(m.mk).split(' ')[0]}</b>
+    <small>${m.future?'Booked ahead':m.count>=g.target?'Target met':plural(g.target-m.count,'meeting')+' short of '+g.target}</small></button>
+    ${meetingStep(m.mk,m.count)}</div>`).join(''),{cls:'meeting-card',right:sectionLink('log:meeting','All months')});
+  h += capitalPanel('gartner');
   const hist = gartnerHistory().filter(q=>q.key!==g.key);
-  if (hist.length) h+=card('Past quarters',hist.map(q=>`<button class="pay-line pay-history" data-act="open-month" data-month="${q.months[2]}">
-    <span>${q.label}<small>${q.count} / ${q.qTarget} meetings</small></span>
-    <span>${q.pay}%<small>payout</small></span>
-    <b>${cashLabel(q.takeHome)}<small>${mkLabel(q.payMonth)}</small></b></button>`).join('')+
-    '<p class="note small mt8">Estimated take-home by pay month. Tap a quarter to edit meetings.</p>');
-  return h;
+  if (hist.length) h+=card('Past quarters',hist.map(q=>lineItem(`data-act="open-month" data-month="${q.months[2]}"`,q.label,`${q.count} of ${q.qTarget} meetings, ${q.pay}% payout`,cashLabel(q.takeHome),mkLabel(q.payMonth))).join(''));
+  h += card('How it pays',`<div class="tiers">${g.steps.map(t=>`<div class="tier ${t.pay<=g.pay?'met':''}"><b>${t.pay}%</b><span>${t.meetings} meetings</span><small>${gbp(g.onTarget*t.pay/100*(state.career.gartner.takeHome??100)/100,true)} kept</small></div>`).join('')}</div>
+    <p class="note">On target pays ${gbp2(g.onTarget)} before deductions, and the estimate keeps ${state.career.gartner.takeHome}%. Nothing is paid below 100%. Change the numbers in Settings.</p>`);
+  return h + '</div>';
 }
 
 function meetingSheet() {

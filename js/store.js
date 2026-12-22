@@ -194,7 +194,7 @@ function validateState(s) {
     && isValue(x.earnings) && isValue(x.rate, 0, 100));
   requireValid(isValue(money.baseMonthly) && isValue(money.portfolio)
     && isValue(money.target) && money.target > 0 && isValue(money.usdToGbp) && money.usdToGbp > 0
-    && optional(money.targetDate, isMonthKey), 'money settings');
+    && optional(money.targetDate, isMonthKey) && optional(money.monthlySave, isValue), 'money settings');
   for (const lane of [money.lanes.setter, money.lanes.closer]) {
     requireValid(isValue(lane.rate, 0, 100) && isValue(lane.avgDeal)
       && optional(lane.perWeek, isValue) && optional(lane.perMonth, isValue), 'deal settings');
@@ -226,6 +226,8 @@ function validateState(s) {
   if (typeof validateOutcomes === 'function') validateOutcomes(s);
   if (typeof validateReflection === 'function') validateReflection(s);
   if (typeof validateBrief === 'function') validateBrief(s);
+  if (typeof validatePlans === 'function') validatePlans(s);
+  if (typeof validateToday === 'function') validateToday(s);
   for (const [date, c] of Object.entries(s.checkins)) {
     requireValid(isDateKey(date) && isRecord(c) && (c.energy == null || isCount(c.energy, 1, 5))
       && (c.sleep == null || isValue(c.sleep, 0, 24)) && optional(c.note, isText), 'check-in');

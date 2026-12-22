@@ -102,13 +102,13 @@ function trainingCalendar(scope, anchorTs = Date.now()) {
   const body = `<div data-calendar="${scope}">
     ${trainingMonthNav(month.mk)}
     <div class="tc-total"><b>${month.days} active ${month.days === 1 ? 'day' : 'days'}</b>
-      <span><i class="tc-gym"></i>${month.gym} Gym</span><span><i class="tc-bjj"></i>${month.bjj} BJJ</span></div>
+      <span><i class="tc-gym"></i>${month.gym} Gym</span><span><i class="tc-bjj"></i>${month.bjj} BJJ</span>${today}</div>
     <div class="tc-dates" role="group" aria-label="${mkLabel(month.mk)} training days">
       <div class="tc-grid tc-labels" aria-hidden="true">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => '<span>' + d + '</span>').join('')}</div>
       ${grid}
     </div>${trainingSelection(month)}
   </div>`;
-  return card('Training calendar', body, { cls: 'tc-card', right: today });
+  return card(null, body, { cls: 'tc-card' });
 }
 
 function registerCalendar() {
@@ -133,10 +133,11 @@ function registerCalendar() {
     const key = mk + '-' + String(day).padStart(2, '0');
     select(el, key > dayKey(Date.now()) ? dayKey(Date.now()) : key, delta ? `[data-act="${el.dataset.act}"]` : `[data-tc="${el.dataset.tc}"]`);
   }
-  ACTIONS['tc-jump'] = ()=>{
-    const calendar=document.querySelector('.screen.active .tc-card');
-    calendar.scrollIntoView({block:'start'});
-    calendar.querySelector('.tc-day[aria-pressed="true"]').focus({preventScroll:true});
+  SHEETS.calendar = () => sheetHead('Training calendar') + trainingCalendar('train', Date.now());
+  ACTIONS.calendar = el => {
+    const day = el?.dataset?.day, anchor = dayKey(Date.now());
+    if (isDateKey(day)) trainingDates.set('train', { anchor, selected: day });
+    openDraft({ kind: 'calendar' });
   };
   ACTIONS['tc-select'] = el => select(el, el.dataset.day);
   ACTIONS['tc-today'] = el => select(el, dayKey(Date.now()));

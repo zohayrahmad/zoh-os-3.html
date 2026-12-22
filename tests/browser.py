@@ -154,6 +154,14 @@ class Journey:
         self.act("log-menu")
         self.button("quick-gym")
         assert self.ev("state.gym.sessions.length===2")
+        self.use('#toast [data-act=toast-rate][data-v="3"]')
+        assert self.ev("state.gym.sessions.at(-1).quality===3")
+        self.press("l")
+        self.find("#say").fill("core yesterday, 2 out of 5")
+        self.press("Enter")
+        assert self.ev("draft.kind==='gym' && draft.quality===2 && draft.date<todayIso()")
+        self.press("Escape")
+        assert self.ev("state.gym.sessions.length===2 && !draft")
 
         self.openlog("bjj")
         self.field("minutes", "55")
@@ -199,18 +207,32 @@ class Journey:
 
     def training(self):
         self.nav("train")
-        titles = self.find('.active .card-title').all_inner_texts()
-        assert titles[-1] == 'Session log' and titles.index('Physique') < titles.index('Personal bests')
-        assert titles.index('Injuries') < titles.index('Session log')
-        self.use('.active [data-act=tc-jump]')
-        assert self.ev("document.activeElement.matches('.tc-day') && document.activeElement.getBoundingClientRect().top<innerHeight")
-        self.use('.active [data-act=tc-prev]')
-        self.use('.active .tc-day:not(.tc-out)')
+        titles = self.find(".active .card-title").all_inner_texts()
+        assert titles[0] == "What to train next" and titles[-1] == "Session log", titles
+        # Scrubbing changes the reading and never the records.
+        saved = self.ev("JSON.stringify(state)")
+        reading = self.find(".active [data-read]")
+        home = reading.inner_text()
+        box = self.find(".active .sky").bounding_box()
+        self.page.mouse.move(box["x"] + 12, box["y"] + 40)
+        self.page.mouse.down()
+        self.page.mouse.move(box["x"] + box["width"] / 3, box["y"] + 40, steps=3)
+        self.page.mouse.up()
+        assert reading.inner_text() != home
+        self.act("sky-home")
+        assert reading.inner_text() == home
+        self.find(".active .sky").focus()
+        self.press("ArrowLeft")
+        assert self.find(".active .sky").get_attribute("aria-valuetext").startswith("Last week")
+        assert self.ev("JSON.stringify(state)") == saved
+
+        self.act("calendar")
+        self.use("#sheet [data-act=tc-prev]")
+        self.use("#sheet .tc-day:not(.tc-out)")
         day = self.ev("trainingDates.get('train').selected")
-        self.use('.active [data-act=tc-log][data-kind=gym]')
-        assert self.ev('draft.date')==day
-        self.press('Escape')
-        self.use('.active [data-act=tc-today]')
+        self.use("#sheet [data-act=tc-log][data-kind=gym]")
+        assert self.ev("draft.date") == day
+        self.press("Escape")
         self.act("resolve-injury")
         self.use('[data-act=rate-physique][data-v="6"]')
         assert self.ev("state.physique.ratings.at(-1).value===6")
@@ -224,6 +246,11 @@ class Journey:
         assert self.ev("state.gym.sessions.length===2")
 
         self.use("[data-seg=train][data-val=bjj]")
+        date = self.find("[data-belt]").inner_text()
+        slider = self.find("[data-belt-pace]")
+        slider.focus()
+        self.press("End")
+        assert self.find("[data-belt]").inner_text() != date
         self.act("add-inst")
         self.field("name", "Side control")
         self.button("d-save")
@@ -240,66 +267,181 @@ class Journey:
         assert self.ev("bjjSessionsAll().length") == 1
         self.check()
 
+    def board(self):
+        """Log from the week grid, then open the same record from it."""
+        self.nav("today")
+        count = self.ev("state.career.meetings.length")
+        self.use(".pip-line [data-act=quick-meeting]")
+        assert self.ev("state.career.meetings.length") == count + 1
+        self.act("undo")
+        self.use(".cell.done[data-act=edit], .cell.done[data-act=calendar]")
+        assert self.ev("['gym','bjj','calendar'].includes(draft.kind)")
+        self.press("Escape")
+        while self.ev("briefItems.length>1 && briefIndex<briefItems.length-1"):
+            self.use('#call [data-dir="1"]')
+            self.check()
+
     def money(self):
         self.nav("money")
         self.use('.active [data-act=receipt-year][data-d="-1"]')
         assert self.ev("ui.receiptYear===new Date().getFullYear()-1")
         self.use('.active [data-act=receipt-year][data-d="1"]')
-        sales=self.ev('state.sales.closes')
-        self.use('.active .sales-toggle .switch')
-        self.page.reload()
-        assert not self.ev('state.sales.active')
-        assert not self.find('[data-seg=money][data-val=sales]').count()
-        self.use('.active .sales-toggle .switch')
-        assert self.ev('state.sales.closes')==sales
-        self.use("[data-role=closer]")
-        self.use('[data-act=sim-step][data-step="1"]')
         self.act("portfolio")
         self.field("value", "2600")
         self.button("d-save")
+        save = self.find("[data-save]")
+        save.focus()
+        for _ in range(4):
+            self.press("ArrowRight")
+        assert self.ev("state.money.monthlySave===100")
+        self.page.reload()
+        assert self.ev("state.money.monthlySave===100")
+        self.use("[data-seg=money][data-val=sales]")
+        sales = self.ev("state.sales.closes")
+        self.use(".active .sales-toggle .switch")
+        self.page.reload()
+        assert not self.ev("state.sales.active")
+        assert not self.find("[data-seg=money][data-val=sales]").count()
+        # Off means off: no closes in the score, the reviews or the history.
+        for kind in ("week", "month", "quarter", "year"):
+            self.ev(f"(()=>{{ui.reviewKind='{kind}';goTo('review');}})()")
+            assert not self.ev("/\\b(sales|closes?|collected)\\b/i.test(document.querySelector('.screen.active').innerText)"), kind
+            self.check()
+        assert not self.ev("'sales' in weekScore(weekStartTs()).parts")
+        self.nav("money")
+        self.use("[data-seg=money][data-val=overview]")
+        self.use(".active .sales-toggle .switch")
+        assert self.ev("state.sales.closes") == sales
+        self.use("[data-seg=money][data-val=sales]")
+        self.use("[data-role=closer]")
+        self.use('[data-act=sim-step][data-step="1"]')
         self.check()
         saved = self.ev("JSON.stringify(state)")
-        for key in ("overview", "income", "sales", "gartner"):
+        for key, panel, value in (("income", "overview", "regular"), ("sales", "sales", "closer")):
             self.use(f"[data-seg=money][data-val={key}]")
             self.check()
-            panel = f'.active [data-capital="{key}"]'
-            assert self.find(panel).is_visible(), key
-            if key == "gartner":
-                assert not self.find('[data-act=capital-leave]').count()
-                assert self.find('.active .tier').count() == 3
-                box = self.find(".active [data-sim-result]")
-                before = box.inner_text()
-                self.use('[data-act=sim-step][data-step="1"]')
-                assert box.inner_text() != before
-            else:
-                value = {"overview": "regular", "income": "1", "sales": "closer"}[key]
-                choice = panel + f' [data-act=capital-change][data-value="{value}"]'
-                self.use(choice)
-                assert self.find(choice).get_attribute("aria-pressed") == "true"
-            assert self.ev("JSON.stringify(state)") == saved, "Scenario mutated records"
-            self.check()
+            choice = f'.active [data-capital="{panel}"] [data-act=capital-change][data-value="{value}"]'
+            self.use(choice)
+            assert self.find(choice).get_attribute("aria-pressed") == "true"
+        self.use("[data-seg=money][data-val=gartner]")
+        assert self.find(".active .tier").count() == 3
+        ladder = self.find(".active .ladder")
+        ladder.focus()
+        self.press("End")
+        assert "If you finish on 41" in self.find(".active [data-read]").inner_text()
+        assert self.ev("JSON.stringify(state)") == saved, "Scenario mutated records"
+        self.check()
 
+        before = self.ev("state.career.meetings.length")
         self.use('.active .meeting-line [data-d="1"]')
-        assert self.ev('state.career.meetings.length===2')
-        self.act('undo')
-        assert self.ev('JSON.stringify(state)')==saved
+        assert self.ev("state.career.meetings.length") == before + 1
+        self.act("undo")
+        assert self.ev("JSON.stringify(state)") == saved
         self.use('.meeting-card [data-act="log:meeting"]')
         self.use('#sheet [data-act=meeting-year][data-d="1"]')
-        self.use('#sheet .month-grid [data-act=choose-month]')
-        future = self.ev('draft.month')
+        self.use("#sheet .month-grid [data-act=choose-month]")
+        future = self.ev("draft.month")
         assert self.ev("draft.month>monthKey(Date.now())")
         self.use('#sheet [data-act=step-meeting][data-d="1"]')
-        assert self.ev("meetingsInMonth(draft.month)===1 && gartnerNow().count===1")
+        assert self.ev("meetingsInMonth(draft.month)===1")
         self.use('#sheet [data-act=step-meeting][data-d="-1"]')
         assert self.find('#sheet [data-act=step-meeting][data-d="-1"]').is_disabled()
-        self.use('#sheet .jump-now')
+        self.use("#sheet .jump-now")
         assert self.ev("draft.month===monthKey(Date.now())")
-        self.button('sheet-close')
-        assert self.ev('JSON.stringify(state)')==saved, future
+        self.button("sheet-close")
+        assert self.ev("JSON.stringify(state)") == saved, future
         self.check()
+
+    def horizon(self):
+        """The sliders ask a question. Only "Make it my target" changes a record."""
+        self.nav("goals")
+        self.use("[data-seg=goals][data-val=horizon]")
+        saved = self.ev("JSON.stringify(state)")
+        pace = self.find("[data-pace=gym]")
+        pace.focus()
+        self.press("End")
+        assert self.ev("ui.pace.gym") == 7
+        assert self.find("[data-pace-out=gym]").inner_text() == "7"
+        for key in ("bjj", "meetings", "save"):
+            self.use(f"[data-act=pace-key][data-key={key}]")
+            self.find(f"[data-pace={key}]").focus()
+            self.press("ArrowRight")
+            self.check()
+        assert self.ev("JSON.stringify(state)") == saved
+        self.act("pace-reset")
+        assert self.ev("ui.pace") is None
+        self.use("[data-act=pace-key][data-key=gym]")
+        self.find("[data-pace=gym]").focus()
+        self.press("End")
+        self.act("pace-keep")
+        assert self.ev("state.gym.target") == 7
+        self.act("undo")
+        assert self.ev("JSON.stringify(state)") == saved
+        self.use("[data-seg=goals][data-val=wins]")
+        self.check()
+
+    def days(self):
+        """Every day can be found again: by date, by arrow and on the year map."""
+        self.search("yesterday")
+        assert self.ev("draft.kind==='day' && draft.date===dayKey(localMidnight(Date.now(),-1))")
+        self.use('#sheet [data-act=day-step][data-d="-1"]')
+        day = self.ev("draft.date")
+        assert day == self.ev("dayKey(localMidnight(Date.now(),-2))")
+        self.use("#sheet [data-act=day-log][data-kind=gym]")
+        assert self.ev("draft.kind==='gym' && draft.date") == day
+        self.press("Escape")
+        self.nav("review")
+        self.use("[data-seg=review][data-val=year]")
+        year_map = self.find(".ymap")
+        year_map.focus()
+        self.press("Home")
+        self.press("ArrowRight")
+        assert year_map.get_attribute("data-day").endswith("-01-02") or self.ev("todayIso()").endswith("-01-01")
+        self.press("Enter")
+        assert self.ev("draft.kind") == "day"
+        self.check()
+        self.button("day-week")
+        assert self.ev("ui.reviewKind") == "week"
+        self.check()
+        with self.page.expect_download() as image:
+            self.act("share-week")
+        assert image.value.suggested_filename.startswith("week-")
+
+    def totals(self):
+        """The four boxes on Today follow the week, the month or the year."""
+        self.nav("today")
+        saved = self.ev("JSON.stringify(state)")
+        for kind in ("week", "month", "year"):
+            self.use(f"[data-seg=totals][data-val={kind}]")
+            assert self.find(".totals .year-tiles > div").count() == 4
+            self.check()
+        self.use("[data-seg=totals][data-val=month]")
+        self.page.reload()
+        assert self.ev("ui.totals") == "month"
+        self.act("totals-open")
+        assert self.ev("ui.tab+ui.reviewKind") == "reviewmonth"
+        assert self.ev("JSON.stringify(state)") == saved
+        self.nav("today")
+        self.use("[data-seg=totals][data-val=year]")
+        assert self.find(".today-hero .sky-axis .end").inner_text() == "Now"
+
+    def arrange(self):
+        self.nav("today")
+        self.act("arrange")
+        self.check()
+        self.use("#sheet [data-act=arrange-move][data-id=lately][data-d=\"-1\"]")
+        self.use("#sheet [data-act=arrange-show]")
+        layout = self.ev("state.settings.today")
+        assert layout["order"].index("lately") == 2 and len(layout["hidden"]) == 1, layout
+        self.button("sheet-close")
+        self.page.reload()
+        assert self.ev("state.settings.today") == layout
+        self.check()
+        self.ev("(()=>{delete state.settings.today;saveState();render();})()")
 
     def goals(self):
         self.nav("goals")
+        self.use("[data-seg=goals][data-val=goals]")
         self.act("goal-add")
         self.field("name", "Build consistency")
         self.find("#sheet [data-f=metric]").select_option("gym")
@@ -330,11 +472,45 @@ class Journey:
         self.field("current", "3")
         self.button("goal-save")
         assert self.ev("outcomeFacts(state.legacy.items.find(g=>g.outcome?.metric==='manual').outcome).current===3")
+        self.act("goal-add")
+        self.field("name", "First £10k month")
+        self.button("goal-save")
+        self.act("connect")
         self.check()
+        self.button("connect-save")
+        assert self.ev("state.legacy.items.at(-1).outcome.metric") == "income"
+        self.check()
+
+    def year(self):
+        self.nav("review")
+        self.use("[data-seg=review][data-val=year]")
+        self.check()
+        saved = self.ev("JSON.stringify(state)")
+        self.act("story")
+        slides = self.ev("story.slides.length")
+        for i in range(slides):
+            assert self.ev("story.at") == i
+            assert not self.ev("/NaN|undefined|Infinity/.test(document.getElementById('story').textContent)")
+            assert self.ev("document.getElementById('story').scrollWidth<=innerWidth"), "Story overflows"
+            if i < slides - 1:
+                self.press("ArrowRight")
+        with self.page.expect_download() as image:
+            self.use("#story [data-act=share-year]")
+        assert image.value.suggested_filename.endswith(".png")
+        assert self.ev("JSON.stringify(state)") == saved
+        self.use("#story [data-act=story-plan]")
+        self.use('#sheet [data-act=plan-step][data-key=gym][data-d="1"]')
+        target = self.ev("draft.plan.gym")
+        self.check()
+        self.button("plan-save")
+        self.page.reload()
+        assert self.ev(f"Object.values(state.plans)[0].gym==={target}")
+        self.nav("review")
 
     def review(self):
         self.nav("today")
-        self.act("debrief")
+        self.act("more")
+        self.button("debrief")
         self.check()
         assert "Testing reflection" in self.find("#sheet").inner_text()
         self.use('#sheet [data-act=debrief][data-shift="-1"]')
@@ -345,12 +521,11 @@ class Journey:
         assert self.ev("state.checkins[dayKey(localMidnight(Date.now(),-1))].sleep") == 8
 
         self.nav("review")
+        self.use("[data-seg=review][data-val=week]")
         self.use('.patterns [data-area=bjj]')
         assert 'BJJ' in self.find('.patterns [data-patterns]').inner_text()
-        self.use('.active [data-calendar=review] [data-act=tc-prev]')
-        self.use('.active [data-act=tc-today]')
         if self.ev("ui.reviewAnchor<weekStartTs()"):
-            self.use('.period-nav [data-dir="1"]')
+            self.use('.read-step [data-dir="1"]')
         self.act("experiment")
         self.field("cue", "Phone charges outside bedroom")
         self.check()
@@ -364,8 +539,8 @@ class Journey:
         if self.ev("!!draft"):
             self.press("Escape")
         if self.ev("ui.reviewAnchor<weekStartTs()"):
-            self.use('.period-nav [data-dir="1"]')
-        self.use(".active [data-act=review][data-ws]")
+            self.use('.read-step [data-dir="1"]')
+        self.use(".active .cta [data-act=review][data-ws]")
         self.use('#sheet [data-act=rv-step][data-d="1"]')
         self.field("win", "First swim")
         self.field("lesson", "Sleep matters")
@@ -423,10 +598,16 @@ class Journey:
             self.check()
             assert self.ev("isEmptyState()")
             self.capture()
+            self.board()
             self.training()
             self.money()
             self.goals()
+            self.horizon()
             self.review()
+            self.year()
+            self.days()
+            self.arrange()
+            self.totals()
             self.recovery(folder)
             print(f"{self.width}px · interaction, integrity and offline reload passed")
         except Exception:

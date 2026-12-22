@@ -8,8 +8,7 @@ function render() {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 'screen-' + ui.tab));
   updateShell();
   ({ today: renderToday, train: renderTrain, money: renderMoney, goals: renderGoals, review: renderReview })[ui.tab]();
-  enhanceContent();
-  if (ui.tab === 'today') drawFlow();
+  mountRibbons(document.querySelector('.screen.active'));
   rememberUi();
 }
 function goTo(tab, sub) {
@@ -17,21 +16,20 @@ function goTo(tab, sub) {
   ui.tab = tab;
   if (sub && tab === 'train') ui.train = sub;
   if (sub && tab === 'money') ui.money = sub;
+  if (sub && tab === 'goals') ui.goals = sub;
   if (tab === 'review') ui.reviewAnchor = defaultReviewAnchor();
   closeSheet();
   render();
-  document.getElementById("main").focus({preventScroll:true});
+  document.getElementById('main').focus({preventScroll:true});
   window.scrollTo(0, 0);
 }
 function applyTheme() {
   const t = state.settings.theme || 'dark';
   const dark = t === 'dark' || (t === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = dark ? '#10121a' : '#f6f7fb';
 }
 function rememberUi() {
-  try { localStorage.setItem('zoh-os-ui', JSON.stringify({ day: todayIso(), tab: ui.tab, train: ui.train, money: ui.money, reviewKind: ui.reviewKind })); } catch (_) {}
+  try { localStorage.setItem('zoh-os-ui', JSON.stringify({ day: todayIso(), tab: ui.tab, train: ui.train, money: ui.money, goals: ui.goals, totals: ui.totals, reviewKind: ui.reviewKind })); } catch (_) {}
 }
 function restoreUi() {
   try {
@@ -39,7 +37,9 @@ function restoreUi() {
     if (saved.day===todayIso()&&Object.hasOwn(PAGES,saved.tab)) ui.tab=saved.tab;
     if (['gym','bjj'].includes(saved.train)) ui.train=saved.train;
     if (['overview','income','gartner','sales'].includes(saved.money)) ui.money=saved.money;
-    if (['week','month','quarter'].includes(saved.reviewKind)) ui.reviewKind=saved.reviewKind;
+    if (['horizon','goals','wins'].includes(saved.goals)) ui.goals=saved.goals;
+    if (['week','month','year'].includes(saved.totals)) ui.totals=saved.totals;
+    if (['week','month','quarter','year'].includes(saved.reviewKind)) ui.reviewKind=saved.reviewKind;
   } catch {}
   ui.reviewAnchor = defaultReviewAnchor();
 }
@@ -58,7 +58,9 @@ const ACTIONS = {
     if (k === 'train') ui.train = v;
     if (k === 'money') ui.money = v;
     if (k === 'review') { ui.reviewKind = v; ui.reviewAnchor = defaultReviewAnchor(v); }
+    if (k === 'goals') { ui.goals = v; ui.pace = null; }
     if (k === 'wins') ui.winFilter = v;
+    if (k === 'totals') ui.totals = v;
     render();
   },
   'expand': el => { ui.expand[el.dataset.key] = !ui.expand[el.dataset.key]; render(); },
@@ -67,16 +69,17 @@ const ACTIONS = {
     if (next > Date.now() && periodRange(ui.reviewKind, next).start > Date.now()) return;
     ui.reviewAnchor = Math.min(next, Date.now()); render();
   },
-  'goto-month': el => { ui.reviewAnchor = monthBounds(el.dataset.mk).start + DAY; render(); window.scrollTo(0, 0); },
+  'goto-month': el => { ui.reviewKind = 'month'; ui.reviewAnchor = Math.min(monthBounds(el.dataset.mk).start + DAY, Date.now()); render(); window.scrollTo(0, 0); },
+  'review-year': el => { ui.reviewYear = Number(el.dataset.year); render(); },
   'log-menu': () => { if (mayDiscardForm()) openDraft({ kind: 'menu' }); },
   'settings': () => openDraft({ kind: 'settings' }),
   'sheet-close': dismissSheet,
 
   /* quick logging */
   'quick-gym': el => {
-    const m = gymTemplates()[Number(el.dataset.i)];
+    const m = gymTemplates()[Number(el.dataset.i)], id = uid('gym');
     closeSheet();
-    commit('Gym logged · ' + m.map(cap).join(' + '), () => state.gym.sessions.push({ id: uid('gym'), date: Date.now(), muscles: m.slice(), notes: '', quality: null }));
+    withUndo(m.map(cap).join(' + ') + ' logged', () => state.gym.sessions.push({ id, date: Date.now(), muscles: m.slice(), notes: '', quality: null }), { kind: 'gym', id });
   },
   'quick-meeting': () => {
     closeSheet();
@@ -90,6 +93,10 @@ const ACTIONS = {
     const due = reviewDue();
     const ws = el && el.dataset.ws ? Number(el.dataset.ws) : (due ? due.ws : weekStartTs());
     openDraft(reviewDraft(ws));
+  },
+  'toast-rate': el => {
+    const rec = findRec(el.dataset.kind, el.dataset.id);
+    if (rec) commit('Rated ' + el.dataset.v + '/5', () => { rec.quality = Number(el.dataset.v); });
   },
   'physique': () => {goTo('train','gym'); document.querySelector('[data-act=rate-physique]')?.scrollIntoView({block:'center'});},
   'portfolio': () => openDraft(newDraft('portfolio')),
@@ -226,7 +233,7 @@ function handleRestore(data,reason='restore') {
   if(!confirm((reason==='recover'?'Recover previous data? ':'Restore this backup? ')+summary.join(', ')+'. This replaces data in this browser. Existing data will be kept as the local recovery copy.'))return;
   if (!data.settings)next.settings.theme=state.settings.theme;
   if(!replaceState(next,reason))return;
-  ui.expand={}; goTo('today'); toast('Restored · '+summary.slice(0,3).join(', '));
+  ui.expand={}; ui.pace=null; goTo('today'); toast('Restored · '+summary.slice(0,3).join(', '));
 }
 function handleMatlog(data) {
   const snapshot=matlogSnapshot(data,'backup');
@@ -284,10 +291,32 @@ function bind() {
     }
     if(t.dataset.set&&e.type==='change')updateSettingInput(t);
   };
+  // Sliders on a page preview while you drag and save when you let go.
+  document.addEventListener('input', e => {
+    const at = e.target;
+    if (at.type === 'range') at.style.setProperty('--fill', 100 * (at.value - at.min) / (at.max - at.min) + '%');
+    if (e.target.dataset.beltPace != null) document.querySelector('.screen.active [data-belt]').innerHTML = beltPace(Number(e.target.value));
+    if (e.target.dataset.save != null) {
+      const monthly = Number(e.target.value);
+      document.querySelector('.screen.active [data-save-amount]').innerHTML = gbp(monthly, true) + '<small> a month</small>';
+      document.querySelector('.screen.active [data-save-dates]').innerHTML = portfolioDates(monthly);
+    }
+  });
+  document.addEventListener('change', e => {
+    if (e.target.dataset.save == null) return;
+    state.money.monthlySave = Number(e.target.value);
+    saveState();
+  });
   sheet.addEventListener('input', onInput);
   sheet.addEventListener('change', onInput);
-  window.addEventListener('scroll', () => { hideTip(); document.getElementById('header').classList.toggle('scrolled', window.scrollY > 4); }, { passive: true });
-  if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme());
+  window.addEventListener('scroll', hideTip, { passive: true });
+  if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => render());
+  let width=window.innerWidth, settle=0;
+  window.addEventListener('resize', () => {
+    if(window.innerWidth===width)return;
+    width=window.innerWidth; clearTimeout(settle);
+    settle=setTimeout(()=>{mountRibbons(document.querySelector('.screen.active'),true);if(story)mountRibbons(document.getElementById('story'),true);},120);
+  });
   window.addEventListener('storage',e=>{
     if(e.key!==null&&e.key!==STORAGE_KEY)return;
     if(!draft)syncDevice();
@@ -318,19 +347,18 @@ function syncDevice(){
     render();
   }
 }
-function enhanceContent(){
-  const page=document.querySelector('.screen.active');
-  for(const el of page.querySelectorAll('[data-tip]')){
-    const fragment=document.createElement('template');
-    fragment.innerHTML=el.dataset.tip;
-    el.setAttribute('aria-label',[...fragment.content.querySelectorAll('b,span')].map(t=>t.textContent).join(' '));
-    el.setAttribute('role','img');
-    el.setAttribute('tabindex','0');
-  }
-}
 function handleKeys(e) {
   if(e.defaultPrevented||e.isComposing)return;
   const el=e.target, editor=el.matches('input,textarea,select,[contenteditable=true]');
+  if(story){
+    if(e.key==='Escape')closeStory();
+    else if(e.key==='ArrowRight'||e.key==='ArrowLeft')moveStory(e.key==='ArrowRight'?1:-1);
+    else if(e.key==='Tab'){
+      const items=[...document.querySelectorAll('#story button:not([disabled]), #story input')], at=items.indexOf(document.activeElement);
+      items[(at+(e.shiftKey?-1:1)+items.length)%items.length]?.focus();
+    } else return;
+    e.preventDefault();return;
+  }
   if(e.key==='Escape'){
     hideTip();if(draft){e.preventDefault();dismissSheet();} return;
   }
@@ -342,7 +370,7 @@ function handleKeys(e) {
       return;
     }
     if(e.key==='Enter'&&el.matches('input:not([type=date],[type=month],[type=time])')&&!el.dataset.set){
-      const submit=document.querySelector('#sheet :is([data-act="goal-save"],[data-act="d-save"],[data-act="checkin-save"])');
+      const submit=el.id==='say'?document.querySelector('#say-result button'):document.querySelector('#sheet :is([data-act="goal-save"],[data-act="d-save"],[data-act="checkin-save"])');
       if(submit){e.preventDefault();submit.click();}return;
     }
     if(e.key==='Tab'){
@@ -362,9 +390,9 @@ function handleKeys(e) {
 }
 function init(){
   shell(); restoreUi();
-  registerOutcomes(); registerTraining(); registerCapital(); registerPay(); registerCalendar(); registerReflection(); registerInsights(); registerToday(); registerCommands();
+  registerOutcomes(); registerTraining(); registerCapital(); registerPay(); registerCalendar(); registerReflection(); registerInsights(); registerToday(); registerYear(); registerHorizon(); registerDays(); registerCommands();
   if(refreshMatlogFromLocal())saveState();
-  bind(); render();
+  bindSkies(); bind(); render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(()=>toast('Offline mode unavailable in this browser'));
   }
@@ -383,8 +411,6 @@ init();
     if (el) el.textContent=offlineReady?'Ready for offline use':'Preparing offline access…';
   }
   function refreshInstall() {
-    const control=document.getElementById('install-app');
-    if (control) control.hidden=installed() || justInstalled;
     if(draft?.kind==='installation') rerenderSheet();
   }
   addEventListener('beforeinstallprompt',e=>{
@@ -415,7 +441,7 @@ init();
     const primary=ios?'iphone':'android', other=ios?'android':'iphone';
     const label=k=>k==='iphone'?'iPhone':'Android';
     return sheetHead(done?'Zoh Vector':'Add to Home Screen')+
-      `<div class="install-heading"><img src="./icons/apple-touch-icon.png?v=fold" width="54" height="54" alt="">
+      `<div class="install-heading"><img src="./icons/apple-touch-icon.png?v=ribbon" width="54" height="54" alt="">
       <div><b>${done?'Installed':'Zoh Vector'}</b>
         <span data-install-status aria-live="polite">${offlineReady?'Ready for offline use':'Preparing offline access…'}</span>
       </div></div>`+
@@ -430,7 +456,7 @@ init();
   function registerPhone(){
     SHEETS.installation=installPanel;
     const originalMenu=SHEETS.more;
-    SHEETS.more=()=>originalMenu()+menuRows([['installation','download','App installation']]);
+    SHEETS.more=()=>originalMenu()+menuRows([['installation','download',installed()?'App details':'Add to Home Screen']]);
     ACTIONS.installation=()=>openDraft({kind:'installation'});
     ACTIONS['install-prompt']=async()=>{
       const event=promptEvent;
@@ -440,14 +466,12 @@ init();
       catch{toast('Use your browser menu to install Vector.');}
       refreshInstall();
     };
-    document.querySelector('.tools').insertAdjacentHTML('beforebegin',
-      '<button id="install-app" data-act="installation" aria-label="Install Zoh Vector">'+icon('download')+'Install</button>');
     refreshInstall();
     if('serviceWorker' in navigator) {
       const checkOffline=async()=>{
         try{
           const reg=await navigator.serviceWorker.ready;
-          const key='zoh-shell:'+reg.scope+':fold';
+          const key='zoh-shell:'+reg.scope+':ribbon';
           offlineReady=await caches.has(key);
           phoneStatus();
         }catch{}

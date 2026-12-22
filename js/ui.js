@@ -34,11 +34,16 @@ const PILLAR_META = {
   career: { name: 'Gartner', color: 'var(--career)', icon: 'career' },
   money: { name: 'Money', color: 'var(--money)', icon: 'money' },
   sales: { name: 'Sales', color: 'var(--money)', icon: 'sales' },
+  rest: { name: 'Check-in', color: 'var(--rest)', icon: 'moon' },
   review: { name: 'Review', color: 'var(--text)', icon: 'review' },
   life: { name: 'Life', color: 'var(--life)', icon: 'win' },
 };
 function pm(p) { return PILLAR_META[p] || PILLAR_META.life; }
 function liIcon(p, name) { return '<div class="li-icon" style="--c:' + pm(p).color + '">' + icon(name || pm(p).icon) + '</div>'; }
+
+function sectionLink(act, label, attrs = '') {
+  return `<button class="card-link" data-act="${act}" ${attrs}>${esc(label)}${icon('right')}</button>`;
+}
 
 /* ---------- toast with undo ---------- */
 let toastTimer = null, undoFn = null;
@@ -48,28 +53,32 @@ function toast(msg, opts = {}) {
   t.querySelector('.msg').textContent = msg;
   undoFn = opts.undo || null;
   t.classList.toggle('has-action', !!undoFn);
+  // A one-tap log has no rating yet. Ask while it is fresh, without a form.
+  const rate = t.querySelector('.toast-rate');
+  if (rate) rate.innerHTML = opts.rate ? `<span>How was it?</span>${[1, 2, 3, 4, 5].map(n => `<button data-act="toast-rate" data-kind="${opts.rate.kind}" data-id="${esc(opts.rate.id)}" data-v="${n}" aria-label="${n} of 5">${n}</button>`).join('')}` : '';
+  t.classList.toggle('rating', !!opts.rate);
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.classList.remove('show'); undoFn = null; }, undoFn ? 6000 : 2200);
+  toastTimer = setTimeout(() => { t.classList.remove('show'); undoFn = null; }, opts.rate ? 9000 : undoFn ? 6000 : 2200);
 }
 function runUndo() {
   if (!undoFn) return;
   const f = undoFn; undoFn = null;
   f();
 }
-function savedToast(label,before) {
+function savedToast(label,before,rate=null) {
   const after=JSON.stringify(state);
-  toast(label,{undo:()=>{
+  toast(label,{rate,undo:()=>{
     if(after!==JSON.stringify(state))return toast('Your records changed. Undo skipped.');
     state=JSON.parse(before);
     if(saveState()){render();if(['meeting','settings'].includes(draft?.kind))rerenderSheet();toast('Undone');}
   }});
 }
-function withUndo(label,mutate) {
+function withUndo(label,mutate,rate=null) {
   const before=JSON.stringify(state);
   mutate();
   if(!saveState())return false;
-  render();savedToast(label,before);
+  render();savedToast(label,before,rate);
   return true;
 }
 
@@ -100,7 +109,7 @@ function closeSheet() {
   if (sheetOnClose) { const f = sheetOnClose; sheetOnClose = null; f(); queueMicrotask(() => { if(!draft)syncDevice(); }); }
 }
 function sheetHead(title, back) {
-  return (back ? '<button class="back" data-act="' + back + '">' + '‹ Back</button>' : '') +
+  return (back ? '<button class="back" data-act="' + back + '">' + icon('left') + 'Back</button>' : '') +
     '<div class="sheet-head"><div id="sheet-title" class="sheet-title">' + esc(title) + '</div>' +
     '<button class="sheet-close" data-act="sheet-close" aria-label="Close">' + icon('close') + '</button></div>';
 }
@@ -119,89 +128,13 @@ function showTip(el, x, y) {
 function hideTip() { document.getElementById('tip').classList.remove('show'); }
 
 /* ---------- charts ---------- */
-function ring(pct, color, size = 62, stroke = 7) {
-  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
-  const p = Math.max(0, Math.min(1, pct));
-  return '<svg viewBox="0 0 ' + size + ' ' + size + '" width="' + size + '" height="' + size + '">' +
-    '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" fill="none" stroke="' + color + '" stroke-opacity=".16" stroke-width="' + stroke + '"/>' +
-    '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="' + stroke + '" stroke-linecap="round" ' +
-    'stroke-dasharray="' + (c * p).toFixed(2) + ' ' + c.toFixed(2) + '" transform="rotate(-90 ' + size / 2 + ' ' + size / 2 + ')"/></svg>';
-}
-function niceMax(v) {
-  if (v <= 0) return 1;
-  const e = Math.pow(10, Math.floor(Math.log10(v))), f = v / e;
-  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e;
-}
-/* Column chart. bars: [{ label, value, color?, tip, highlight? }] */
-function columnChart(bars, opts = {}) {
-  const W = 340, H = opts.height || 150, padT = 18, padB = 22, padL = opts.axis ? 44 : 4;
-  const max = niceMax(Math.max(opts.target || 0, ...bars.map(b => b.value), 1));
-  const n = bars.length, slot = (W - padL - 4) / n, bw = Math.min(24, slot * 0.62);
-  const ih = H - padT - padB, y = v => padT + ih - (v / max) * ih;
-  let s = '';
-  if (opts.axis) [0, max / 2, max].forEach(v => {
-    s += '<line class="grid" x1="' + padL + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '"/>';
-    s += '<text class="axis" x="' + (padL - 6) + '" y="' + (y(v) + 3.5) + '" text-anchor="end">' + (opts.fmt ? opts.fmt(v) : compact(v)) + '</text>';
-  });
-  else s += '<line class="grid" x1="0" x2="' + W + '" y1="' + y(0) + '" y2="' + y(0) + '"/>';
-  if (opts.target) s += '<line x1="' + padL + '" x2="' + W + '" y1="' + y(opts.target) + '" y2="' + y(opts.target) + '" stroke="var(--text-2)" stroke-width="1" stroke-dasharray="3 4"/>' +
-    '<text class="axis" x="' + W + '" y="' + (y(opts.target) - 5) + '" text-anchor="end">' + esc(opts.targetLabel || '') + '</text>';
-  bars.forEach((b, i) => {
-    const cx = padL + slot * (i + 0.5), h = Math.max(0, y(0) - y(b.value)), top = y(b.value);
-    const col = b.color || opts.color || 'var(--text)';
-    if (h > 0) s += '<path d="' + roundTopRect(cx - bw / 2, top, bw, h, Math.min(4, h)) + '" fill="' + col + '"' + (b.dim ? ' fill-opacity=".38"' : '') + '/>';
-    if (b.showValue) s += '<text class="val" x="' + cx + '" y="' + (top - 5) + '" text-anchor="middle">' + esc(b.valueLabel != null ? b.valueLabel : compact(b.value)) + '</text>';
-    s += '<text class="axis" x="' + cx + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(b.label) + '</text>';
-    s += '<rect class="hit" x="' + (cx - slot / 2) + '" y="0" width="' + slot + '" height="' + H + '" data-tip="' + esc(b.tip || '') + '"/>';
-  });
-  return '<div class="chart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="group" aria-label="' + esc(opts.aria || '') + '">' + s + '</svg></div>';
-}
-function roundTopRect(x, y, w, h, r) {
-  return 'M' + x + ',' + (y + h) + 'V' + (y + r) + 'Q' + x + ',' + y + ' ' + (x + r) + ',' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + y + ' ' + (x + w) + ',' + (y + r) + 'V' + (y + h) + 'Z';
-}
-/* Stacked columns with a 2px surface gap between segments.
-   cols: [{ label, segs: [{ key, value }], tip }], series: [{ key, label, color }] */
-function stackedChart(cols, series, opts = {}) {
-  const W = 340, H = opts.height || 170, padT = 18, padB = 22, padL = 43;
-  const totals = cols.map(c => sum(c.segs, s => s.value));
-  const max = niceMax(Math.max(opts.target || 0, ...totals, 1));
-  const n = cols.length, slot = (W - padL - 4) / n, bw = Math.min(24, slot * 0.62);
-  const ih = H - padT - padB, sc = v => (v / max) * ih, base = padT + ih;
-  let s = '';
-  [0, max / 2, max].forEach(v => {
-    s += '<line class="grid" x1="' + padL + '" x2="' + W + '" y1="' + (base - sc(v)) + '" y2="' + (base - sc(v)) + '"/>';
-    s += '<text class="axis" x="' + (padL - 6) + '" y="' + (base - sc(v) + 3.5) + '" text-anchor="end">' + (opts.fmt ? opts.fmt(v) : compact(v)) + '</text>';
-  });
-  if (opts.target) s += '<line x1="' + padL + '" x2="' + W + '" y1="' + (base - sc(opts.target)) + '" y2="' + (base - sc(opts.target)) + '" stroke="var(--text-2)" stroke-dasharray="3 4"/>' +
-    '<text class="axis" x="' + W + '" y="' + (base - sc(opts.target) - 5) + '" text-anchor="end">' + esc(opts.targetLabel || '') + '</text>';
-  cols.forEach((c, i) => {
-    const cx = padL + slot * (i + 0.5);
-    let yTop = base;
-    const segs = c.segs.filter(sg => sg.value > 0);
-    segs.forEach((sg, j) => {
-      const h = sc(sg.value), last = j === segs.length - 1;
-      const gap = j > 0 ? 2 : 0;
-      const y0 = yTop - h, hh = Math.max(0, h - gap);
-      const col = (series.find(x => x.key === sg.key) || {}).color || 'var(--text-3)';
-      s += last ? '<path d="' + roundTopRect(cx - bw / 2, y0, bw, hh, Math.min(4, hh)) + '" fill="' + col + '"/>'
-        : '<rect x="' + (cx - bw / 2) + '" y="' + y0 + '" width="' + bw + '" height="' + hh + '" fill="' + col + '"/>';
-      yTop = y0;
-    });
-    if (c.showValue && totals[i] > 0) s += '<text class="val" x="' + cx + '" y="' + (yTop - 5) + '" text-anchor="middle">' + esc(c.valueLabel || compact(totals[i])) + '</text>';
-    s += '<text class="axis" x="' + cx + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(c.label) + '</text>';
-    s += '<rect class="hit" x="' + (cx - slot / 2) + '" y="0" width="' + slot + '" height="' + H + '" data-tip="' + esc(c.tip || '') + '"/>';
-  });
-  const legend = '<div class="legend">' + series.filter(se => cols.some(c => c.segs.some(sg => sg.key === se.key && sg.value > 0)))
-    .map(se => '<span><i style="--c:' + se.color + '"></i>' + esc(se.label) + '</span>').join('') + '</div>';
-  return '<div class="chart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="group" aria-label="' + esc(opts.aria || '') + '">' + s + '</svg></div>' + legend;
-}
 function tipRows(title, rows) {
   return '<b>' + esc(title) + '</b>' + rows.map(r => '<div class="tr"><span>' + (r.color ? '<i style="--c:' + r.color + '"></i>' : '') + esc(r.label) + '</span><span>' + esc(r.value) + '</span></div>').join('');
 }
 function bar(pct, color, cls = '') {
   return '<div class="bar ' + cls + '" style="--c:' + color + '"><i style="width:' + (Math.max(0, Math.min(1, pct)) * 100).toFixed(1) + '%"></i></div>';
 }
-function gradeBadge(g, small) { return '<div class="grade ' + (g ? 'g' + g : '') + (small ? ' sm' : '') + '">' + (g || '–') + '</div>'; }
+function gradeBadge(g) { return `<span class="grade g${g || 'none'}">${g || '–'}</span>`; }
 function deltaHtml(cur, prev, fmt = v => String(v), higherIsGood = true) {
   if (prev == null || cur == null) return '<span class="delta flat">–</span>';
   const d = cur - prev;

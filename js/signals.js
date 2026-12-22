@@ -9,6 +9,11 @@ function validateBrief(s) {
     && (!prefs.hold || isDateKey(prefs.hold))
     && (!prefs.skipped || Array.isArray(prefs.skipped) && prefs.skipped.every(isText)),'daily brief');
 }
+function validateToday(s){
+  const p=s.settings.today;
+  if(p==null)return;
+  requireValid(isRecord(p)&&[p.order,p.hidden].every(x=>x==null||Array.isArray(x)&&x.every(isText)),'Today layout');
+}
 // For each of the last eight complete weeks, replay exactly the part of the
 // week remaining after today. Empty historical intervals count as zero logs.
 // No dates are imputed for monthly meetings.
@@ -57,7 +62,7 @@ function rankedBrief() {
   const priorMk=addMonthsMk(monthKey(now),-1);
   if(isEmptyState()){
     return [{key:'welcome',topic:'Getting started',glyph:'arrow-down-to-line',
-      title:'Choose what matters',detail:'Set the training, meeting and income targets that shape your brief. Zero pauses a weekly training target.',
+      title:'Start with your targets',detail:'Set how often you train, how many meetings you book and what you want to earn.',
       action:'settings',label:'Set targets',why:'Your records are stored locally.'}];
   }
   const latest=Math.max(...[lastDate(state.gym.sessions),lastDate(bjjSessionsAll()),lastDate(creditedMeetings()),
@@ -79,15 +84,22 @@ function rankedBrief() {
     add('training','training','Training','gym',trainingSignal(),'Uses training logs, check-ins and open injury records. Missing sessions can change the suggestion.');
   }
   if(!returning) add('income','money','Earnings','wallet',capitalSignal(),'Uses recorded meetings, commissions and your configured targets. Projected pay is an estimate.');
-  add('goals','goals','Goals','target',outcomeSignal()||linkedGoalSignal(),'Compares the linked records and time remaining with your goal. Off-pace outcomes come first.',.68);
+  const loose=typeof connectable==='function'?connectable().length:0;
+  const link=loose>1?{title:loose+' goals can track themselves',detail:'Vector already has the numbers. Connect them once and progress updates as you log.',action:'connect',label:'Connect them',urgency:.51}:linkedGoalSignal();
+  add('goals','goals','Goals','target',outcomeSignal()||link,'Compares the linked records and time remaining with your goal. Off-pace outcomes come first.',.68);
   add('experiment','recovery','Experiment','moon',reflectionSignal(),'Your active experiment uses only days with relevant observations. Missing logs stay missing.',.6);
   if(due) add('review','review','Weekly review','review',{title:'Close out '+due.label, detail:'Compare your results with the targets you set and keep one lesson for the week ahead.',action:'review',label:'Begin review'},'Triggered by a due weekly review without a saved reflection.',now.getDay()===5 ? .52 : .87);
   if(state.money.incomes.length && !incomeFor(priorMk))add('income-gap','money','Missing income','income',{
     title:'Confirm '+mkLabel(priorMk)+' income',detail:'This month is missing from your earnings history. Check your statement before comparing your last three months.',action:'last-income',label:'Enter income'},'Skipped months are excluded from income averages.',.73);
-  if(!check&&!returning)add('checkin','recovery','Daily check-in','sun',{title:'How did you sleep?',detail:'Add sleep and energy to adapt today’s training feedback and build a baseline for session quality.',action:'checkin',label:'Check in'},'Check-ins are matched to rated sessions on the same calendar day.',.34);
+  if(!check&&!returning){
+    // A regular habit comes first in the morning. Otherwise it waits its turn.
+    const recent=Object.keys(state.checkins).filter(d=>d>=dayKey(localMidnight(Date.now(),-14))).length;
+    add('checkin','recovery','Check in','sun',{title:'How did you sleep?',detail:'Set the hours, then tap your energy.',action:'checkin',label:'Check in'},'Check-ins are matched to rated sessions on the same calendar day, so Vector can compare how you train on good and bad nights.',recent>=3&&now.getHours()<12?1.1:.34);
+  }
   if(!returning && !context.low && !context.injuries.length && !context.doneToday){
     const gaps=weekRunway().filter(r=>r.comparable && r.hits<=r.trials*.25&&r.key!=='closes').sort((a,b)=>a.hits/a.trials-b.hits/b.trials);
-    const r=gaps[0];
+    // The training call already covers a sport. Do not say it twice.
+    const r=gaps.find(r=>!queue.some(x=>x.key==='training'&&(x.action==='log:bjj')===(r.key==='bjj')));
     if(r)add('pace','training','Weekly pace','chart-spline',{title:`${r.missing} ${r.key==='gym'?'gym':'BJJ'} ${r.missing===1?'session':'sessions'} to hit your target`,
       detail:`You logged that many after ${now.toLocaleDateString('en-GB',{weekday:'long'})} in ${r.hits} of ${r.trials} weeks. If the weekend is already full, revisit the target.`,
       action:'pace-detail',id:r.key,label:'See the pattern'},'Fewer than four weeks of records suppress this comparison. It only considers days after today.',.81);

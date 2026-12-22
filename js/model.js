@@ -25,7 +25,7 @@ function targetsFor(ws) {
   return {
     gym: t.gym != null ? t.gym : state.gym.target,
     bjj: t.bjj != null ? t.bjj : state.bjj.perWeek,
-    closes: t.closes != null ? t.closes : null,
+    closes: state.sales.active && t.closes != null ? t.closes : null,
     focus: t.focus || '',
     fromReview: !!(prev && prev.next),
   };
@@ -34,7 +34,9 @@ function targetsFor(ws) {
 /* ---------- counts ---------- */
 function gymIn(start, end) { return inRange(state.gym.sessions, start, end); }
 function bjjIn(start, end) { return bjjSessionsAll().filter(s => s.date >= start && s.date < end); }
-function closesIn(start, end) { return inRange(state.sales.closes, start, end); }
+// Sales switched off is not a focus. The closes stay saved, but nothing counts
+// them: no score, review, comparison, recap or goal, in this week or a past one.
+function closesIn(start, end) { return state.sales.active ? inRange(state.sales.closes, start, end) : []; }
 // Meetings are logged in the right month but not always on the right day,
 // so they are only ever counted by month or quarter.
 const GARTNER_JOIN = '2026-03';
@@ -343,6 +345,16 @@ function weekScoreSeries(n = 12, anchor = weekStartTs()) {
 /* ---------- report cards (always live) ---------- */
 function gradeFromRatio(r) { return r >= 1 ? 'A' : r >= 0.8 ? 'B' : r >= 0.6 ? 'C' : r >= 0.4 ? 'D' : 'F'; }
 const GPA = { A: 4, B: 3, C: 2, D: 1, F: 0 };
+// Pro-rate each week's reviewed targets by the calendar days inside the range.
+function plannedSessions(start, end) {
+  const planned = { gym: 0, bjj: 0 };
+  for (let ws = weekStartTs(start); ws < end; ws = addWeeks(ws, 1)) {
+    const t = targetsFor(ws), days = calendarIndex(Math.min(addWeeks(ws, 1), end)) - calendarIndex(Math.max(ws, start));
+    planned.gym += t.gym * days;
+    planned.bjj += t.bjj * days;
+  }
+  return { gym: planned.gym / 7, bjj: planned.bjj / 7 };
+}
 function monthReport(mk) {
   const b = monthBounds(mk);
   const isCurrent = mk === monthKey(Date.now());
@@ -353,16 +365,9 @@ function monthReport(mk) {
   const meetN = meetingsInMonth(mk);
   const closes = closesIn(b.start, end), cash = sum(closes, c => c.cash);
   const meetDue = (state.career.target || 8) * (isCurrent ? new Date().getDate() / daysInMonth(mk) : 1);
-  // Pro-rate each week's reviewed targets by calendar days within the month.
-  const planned = { gym: 0, bjj: 0 };
-  for (let ws = weekStartTs(b.start); ws < end; ws = addWeeks(ws, 1)) {
-    const t = targetsFor(ws);
-    const days = calendarIndex(Math.min(addWeeks(ws, 1), end)) - calendarIndex(Math.max(ws, b.start));
-    planned.gym += t.gym * days;
-    planned.bjj += t.bjj * days;
-  }
+  const planned = plannedSessions(b.start, end);
   const trainingGrade = (pillar, name, n) => {
-    const target = planned[pillar] / 7;
+    const target = planned[pillar];
     return { pillar, name, grade: target > 0 ? gradeFromRatio(n / target) : null, value: n,
       note: n + ' sessions' + (target ? ' vs ' + Number(target.toFixed(1)) + ' planned' : ' · paused') };
   };
@@ -395,7 +400,7 @@ function monthReport(mk) {
   return { mk, grades, overall, gpa: avg, isCurrent };
 }
 function firstDataMonth() {
-  const dates = [...state.gym.sessions, ...bjjSessionsAll(), ...state.sales.closes, ...state.career.meetings].map(x => x.date);
+  const dates = [...state.gym.sessions, ...bjjSessionsAll(), ...state.sales.active ? state.sales.closes : [], ...state.career.meetings].map(x => x.date);
   const mks = state.money.incomes.map(i => i.monthKey);
   const idx = [...dates.map(d => mkIndex(monthKey(d))), ...mks.map(mkIndex)];
   return idx.length ? indexToMk(Math.min(...idx)) : monthKey(Date.now());
