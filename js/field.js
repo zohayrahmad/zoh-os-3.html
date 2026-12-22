@@ -32,9 +32,9 @@ function facts(rows) {
    reading, so a screen reader and a finger get the same words. */
 const skies = new Map(), RB_PAD = 24;
 const spot = (i, n, pad = RB_PAD) => n > 1 ? `calc(${pad}px + (100% - ${2 * pad}px) * ${(i / (n - 1)).toFixed(4)})` : '50%';
-function skyline(id, items, { now = items.length - 1, label = '', pick = null, kind = '', max = null, min = null, quiet = false, trend = null, tint = null, thick = 42, pad = RB_PAD, top = 26, bottom = 34, beads = true } = {}) {
+function skyline(id, items, { now = items.length - 1, label = '', pick = null, kind = '', max = null, min = null, quiet = false, trend = null, tint = null, thick = 42, pad = RB_PAD, top = 26, bottom = 34, beads = true, foot = 30 } = {}) {
   const n = items.length, ghost = items.findIndex(i => i.ghost);
-  const sky = { items, now, pick, home: null, quiet, shape: null };
+  const sky = { items, now, pick, home: null, quiet, foot, shape: null };
   skies.set(id, sky);
   const alpha = x => {
     const s = sky.shape, tail = Math.min(1, Math.max(0, (s.w - x) / pad));
@@ -57,7 +57,7 @@ function skyMark(el, i) {
   const x = sky.shape.at(i);
   const y = sky.shape.yAt(x);
   mark.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-  mark.style.setProperty('--drop', Math.max(0, sky.shape.h - y - 30).toFixed(0) + 'px');
+  mark.style.setProperty('--drop', Math.max(0, sky.shape.h - y - sky.foot).toFixed(0) + 'px');
 }
 // The strip has a size now, so the marker and any labels can sit on it.
 function skySettle(el, shape) {

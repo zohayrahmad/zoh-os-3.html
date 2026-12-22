@@ -336,10 +336,6 @@ function outcomeRow(g) {
 const GOAL_ROOMS={gym:'gym',bjj:'bjj',hours:'bjj',meetings:'career',sales:'money',cash:'money',portfolio:'money',income:'money',manual:'life'};
 function outcomeCard({g,f}) {
   const o=g.outcome, room=GOAL_ROOMS[o.metric];
-  if(salesMetricPaused(o.metric)) {
-    return `<article class="goal-card" data-room="${room}"><div class="row between"><h3>${esc(g.name)}</h3>
-      ${outcomeButton(g,'goal-edit','Edit','btn sm ghost')}</div><p class="note">Remote sales is off. Turn it on in Settings to keep counting.</p></article>`;
-  }
   const tone=f.reached?'good':f.behind||f.slipping||f.past?'warn':'';
   const btn=f.reached ? outcomeButton(g,'goal-toggle',icon('check')+'Confirm it','btn sm') :
     f.pending||f.past ? outcomeButton(g,'goal-edit','Change dates','btn sm ghost') :
@@ -380,7 +376,7 @@ function winSky(){
 }
 function renderGoals(){
   setRoom('life');
-  const measured=measuredOutcomes(), items=state.legacy.items, open=items.filter(g=>!g.done&&!g.outcome);
+  const linked=measuredOutcomes(), isPaused=({g})=>salesMetricPaused(g.outcome.metric), measured=linked.filter(x=>!isPaused(x)), paused=linked.filter(isPaused), items=state.legacy.items, open=items.filter(g=>!g.done&&!g.outcome);
   const done=items.filter(g=>g.done).sort((a,b)=>(b.hitDate||0)-(a.hitDate||0));
   const ready=connectable(), year=yearNow(), wins=allWins().filter(w=>new Date(w.date).getFullYear()===year), sky=winSky();
   const total=measured.length+open.length, el=document.getElementById('screen-goals');
@@ -393,6 +389,7 @@ function renderGoals(){
   if(ui.goals==='wins'){el.innerHTML=h+outcomeWins()+outcomeXp()+'</div>';return;}
   if(ready.length)h+=`<section class="card cta"><div><h2>${ready.length===1?'One goal':ready.length+' goals'} can track ${ready.length===1?'itself':'themselves'}</h2><p class="note">Vector already has the numbers. Connect ${ready.length===1?'it':'them'} once and progress updates as you log.</p></div><button class="btn" data-act="connect">Connect ${ready.length===1?'it':'them'}</button></section>`;
   h+=card('In play',(measured.map(outcomeCard).join('')+open.map(outcomeRow).join(''))||'<p class="note">Pick a result you want. Vector can count it from what you already log.</p>',{right:sectionLink('goal-add','Add')});
+  if(paused.length)h+=card('Paused with sales','<p class="note">These count sales, which is off. Turn it on in Money or Settings and they carry on where they left off.</p>'+paused.map(({g})=>lineItem(`data-act="goal-edit" data-id="${esc(g.id)}"`,esc(g.name),'','Edit')).join(''));
   if(done.length)h+=card('Achieved',moreList('achieved',done,3,outcomeRow));
   el.innerHTML=h+'</div>';
 }

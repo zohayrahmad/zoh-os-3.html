@@ -17,7 +17,7 @@ function yearReceipt() {
 
 function salesPreference() {
   const on = state.sales.active;
-  return card(null,`<div class="toggle sales-toggle"><div><b>Remote sales</b><small>${on?'Counts closes, commission and a weekly target.':'Off. Your closes are saved and stay out of every total.'}</small></div>
+  return card(null,`<div class="toggle sales-toggle"><div><b>Remote sales</b><small>${on?'Counts closes, commission and a weekly target.':'Off. Your closes are saved, and sales stays out of your score, reviews, goals and charts.'}</small></div>
     ${draftSwitch('sales','Remote sales',on,'toggle-sales')}</div>`,{cls:'sales-card'});
 }
 

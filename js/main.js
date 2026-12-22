@@ -29,7 +29,7 @@ function applyTheme() {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 }
 function rememberUi() {
-  try { localStorage.setItem('zoh-os-ui', JSON.stringify({ day: todayIso(), tab: ui.tab, train: ui.train, money: ui.money, goals: ui.goals, reviewKind: ui.reviewKind })); } catch (_) {}
+  try { localStorage.setItem('zoh-os-ui', JSON.stringify({ day: todayIso(), tab: ui.tab, train: ui.train, money: ui.money, goals: ui.goals, totals: ui.totals, reviewKind: ui.reviewKind })); } catch (_) {}
 }
 function restoreUi() {
   try {
@@ -38,6 +38,7 @@ function restoreUi() {
     if (['gym','bjj'].includes(saved.train)) ui.train=saved.train;
     if (['overview','income','gartner','sales'].includes(saved.money)) ui.money=saved.money;
     if (['horizon','goals','wins'].includes(saved.goals)) ui.goals=saved.goals;
+    if (['week','month','year'].includes(saved.totals)) ui.totals=saved.totals;
     if (['week','month','quarter','year'].includes(saved.reviewKind)) ui.reviewKind=saved.reviewKind;
   } catch {}
   ui.reviewAnchor = defaultReviewAnchor();
@@ -59,6 +60,7 @@ const ACTIONS = {
     if (k === 'review') { ui.reviewKind = v; ui.reviewAnchor = defaultReviewAnchor(v); }
     if (k === 'goals') { ui.goals = v; ui.pace = null; }
     if (k === 'wins') ui.winFilter = v;
+    if (k === 'totals') ui.totals = v;
     render();
   },
   'expand': el => { ui.expand[el.dataset.key] = !ui.expand[el.dataset.key]; render(); },

@@ -270,7 +270,7 @@ const SHEETS = {
   },
   win() {
     const d = draft;
-    const choices = ['life', 'gym', 'bjj', 'career', 'money', 'sales'].map(k =>
+    const choices = ['life', 'gym', 'bjj', 'career', 'money', 'sales'].filter(k => k !== 'sales' || state.sales.active || d.pillar === k).map(k =>
       sheetChoice(pm(k).name, `data-act="d-set" data-k="pillar" data-v="${k}"`, d.pillar === k, pm(k).color));
     return sheetHead(d.id != null ? 'Edit win' : 'Bank a win', d.id != null ? null : 'log-menu') +
       field('What went well?', fInput('title', d.title, 'placeholder="e.g. Closed a $3k deal" required')) +
@@ -506,7 +506,7 @@ function saveReview() {
   state.reviews[d.key] = {
     ...ex, completedAt: ex.completedAt ?? Date.now(), editedAt: Date.now(), rating: d.rating,
     win: d.win.trim(), lesson: d.lesson.trim(), winId,
-    next: { ...ex.next, gym: d.gym, bjj: d.bjj, closes: state.sales.active ? d.closes : ex.next?.closes ?? 0, focus },
+    next: { ...ex.next, gym: d.gym, bjj: d.bjj, closes: state.sales.active ? d.closes : ex.next?.closes, focus },
   };
   return true;
 }
@@ -617,16 +617,16 @@ function settingsSheet() {
     ], true) +
     setGroup('Money & sales', [
       setRow('Monthly base after deductions (£)', 'money.baseMonthly', M.baseMonthly),
-      `<div class="toggle set-row"><div>Sales active<span class="hint">Includes sales in targets and scores.</span></div>
+      `<div class="toggle set-row"><div>Sales active<span class="hint">${S.sales.active ? 'Counts in scores, reviews, goals and charts.' : 'Off. Closes are saved but count towards nothing.'}</span></div>
         ${draftSwitch('sales', 'Sales active', S.sales.active, 'toggle-sales')}</div>`,
-      setRow('Sales role', 'sales.role', S.sales.role, { select: [['setter', 'Setter'], ['closer', 'Closer']], hint: 'Default for closes and sales targets' }),
+      ...(S.sales.active ? [setRow('Sales role', 'sales.role', S.sales.role, { select: [['setter', 'Setter'], ['closer', 'Closer']], hint: 'Default for closes and sales targets' }),
       setRow('USD → GBP', 'money.usdToGbp', M.usdToGbp, { hint: 'Pounds per US dollar' }),
       setRow('Setter rate (%)', 'money.lanes.setter.rate', M.lanes.setter.rate),
       setRow('Setter average deal ($)', 'money.lanes.setter.avgDeal', M.lanes.setter.avgDeal),
       setRow('Setter deals / week', 'money.lanes.setter.perWeek', M.lanes.setter.perWeek),
       setRow('Closer rate (%)', 'money.lanes.closer.rate', M.lanes.closer.rate),
       setRow('Closer average deal ($)', 'money.lanes.closer.avgDeal', M.lanes.closer.avgDeal),
-      setRow('Closer deals / month', 'money.lanes.closer.perMonth', M.lanes.closer.perMonth),
+      setRow('Closer deals / month', 'money.lanes.closer.perMonth', M.lanes.closer.perMonth)] : []),
       setRow('Income milestones', 'money.milestonesIncome', M.milestonesIncome.map(m => m.amount).join(', '), { kind: 'list', hint: 'Pounds, separated by commas' }),
       setRow('Portfolio milestones', 'money.milestonesPortfolio', M.milestonesPortfolio.map(m => m.amount).join(', '), { kind: 'list', hint: 'Pounds, separated by commas' }),
     ], true) +

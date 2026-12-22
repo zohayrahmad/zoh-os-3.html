@@ -8,10 +8,10 @@ A private, local-first app for training, work, money and goals. It has no accoun
 
 Every chart is one strip of folded satin, the same material as the logo, drawn from the records. It shows its lit face where the numbers rise and its shaded face where they fall. What has not happened yet turns to glass. Drag along it to move through time. The five areas keep one satin each: gym ember, jiu-jitsu violet, Gartner blue, money jade and goals rose.
 
-- **Today** opens with the week score against the usual score by the same weekday, then one suggestion. **Within reach** lists records that are close enough to finish soon. The week board logs as well as shows. **Arrange Today** hides and reorders the parts.
+- **Today** opens with the week score against the usual score by the same weekday, then one suggestion. **Within reach** lists records that are close enough to finish soon. The week board logs as well as shows. Four boxes hold gym, jiu-jitsu, meetings and take-home for the week, the month or the year. **Arrange Today** hides and reorders the parts.
 - **Quick log** takes one-tap splits, plain sentences (“legs and core yesterday, 4 out of 5”) or a form. One-tap logs ask for a rating in the same toast.
 - **Train** has the gym rotation and the blue belt estimate, with a slider that turns sessions per week into a date.
-- **Money** shows pay ahead (including the Gartner award in its pay month), and a payout ribbon with one dot per meeting. Drag past your count to see what more meetings would pay.
+- **Money** shows pay ahead (including the Gartner award in its pay month), and a payout ribbon with one dot per meeting. Drag past your count to see what more meetings would pay. **Remote sales** can be switched off: closes stay saved, and nothing counts them until it is back on.
 - **Goals** opens on **Horizon**, which dates the next milestones from the pace of recent weeks. Its sliders ask what a different pace would do and change nothing until you keep it. Goals can be connected to the logs in one go.
 - **Review** covers the week, month, quarter and year. The week compares your best weeks with the rest and draws an image to share. The year maps every day, plays a recap, and holds yearly targets with pace.
 - **Search** opens any day by date, such as “12 October”.

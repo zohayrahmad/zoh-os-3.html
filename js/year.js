@@ -137,6 +137,37 @@ function openPlan(year) {
   const last = yearStats(year - 1);
   openDraft({ kind: 'plan', year, plan: planSuggestion(year), last });
 }
+/* The same four boxes for this week and this month. Meetings and pay are only
+   dated to a month, so the week shows them for the month it is in. */
+const TOTALS = [['week', 'Week'], ['month', 'Month'], ['year', 'Year']];
+function periodPace(kind) {
+  const now = Date.now(), mk = monthKey(now), month = monthBounds(mk), today = localMidnight(now, 1), week = weekStartTs(now), t = targetsFor(week);
+  const start = kind === 'week' ? week : month.start, full = kind === 'week' ? t : plannedSessions(month.start, month.end);
+  const so = kind === 'week' ? { gym: t.gym * (new Date(now).getDay() || 7) / 7, bjj: t.bjj * (new Date(now).getDay() || 7) / 7 } : plannedSessions(month.start, today);
+  const meetTarget = state.career.target || 8;
+  const rows = [
+    ['gym', gymIn(start, today).length, Math.round(full.gym), so.gym], ['bjj', bjjIn(start, today).length, Math.round(full.bjj), so.bjj],
+    ['meetings', meetingsInMonth(mk), meetTarget, meetTarget * new Date(now).getDate() / daysInMonth(mk)],
+  ];
+  return rows.map(([key, actual, target, expected]) => {
+    const delta = actual - expected, left = Math.max(0, target - actual);
+    const status = !target ? 'off' : !left ? 'done' : Math.abs(delta) < 1 ? 'on' : delta > 0 ? 'ahead' : 'behind';
+    return { key, actual, target, expected, delta, left, status };
+  });
+}
+function periodTiles(kind) {
+  const mk = monthKey(Date.now()), week = kind === 'week', inMonth = week ? ' in ' + mkLabel(mk).split(' ')[0] : '', pay = monthProjection(), before = incomesSorted().filter(i => i.monthKey < mk).at(-1);
+  const tile = (key, value, below, cls = '') => `<div data-room="${YEAR_KEYS[key].room}"${cls ? ` class="${cls}"` : ''}><span>${YEAR_KEYS[key].short}</span><b>${value}</b>${below}</div>`;
+  const tiles = periodPace(kind).map(p => {
+    if (!p.target) return tile(p.key, p.actual, '<small>No target set</small>');
+    const text = (p.status === 'done' ? 'Target hit' : week || p.status === 'on' ? `${p.left} to go` : `${p.left} to go, ${p.status}`) + (p.key === 'meetings' ? inMonth : '');
+    return tile(p.key, `${p.actual}<em>/${p.target}</em>`, `<div class="year-bar"><i style="width:${100 * clamp01(p.actual / p.target)}%"></i><u style="left:${100 * clamp01(p.expected / p.target)}%"></u></div><small class="${week && p.status !== 'done' ? '' : p.status}">${text}</small>`);
+  });
+  const change = pay.logged != null && before ? Math.round(pay.logged - incomeTotal(before)) : 0;
+  tiles.push(pay.logged == null ? tile('income', gbp(pay.projected), `<small>Expected${inMonth || ' pay'}</small>`, 'ghost')
+    : tile('income', gbp(pay.logged), `<small>${week ? 'Received' + inMonth : change ? `${gbp(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than ${mkLabel(before.monthKey).split(' ')[0]}` : 'Received'}</small>`));
+  return `<div class="year-tiles">${tiles.join('')}</div>`;
+}
 // Money is shown with everything else only when asked for.
 function yearTiles(year) {
   const s = yearStats(year), pace = yearPace(year);
@@ -144,7 +175,7 @@ function yearTiles(year) {
   return `<div class="year-tiles">${Object.entries(YEAR_KEYS).map(([key, meta]) => {
     const p = pace?.find(x => x.key === key);
     return `<div data-room="${meta.room}"><span>${meta.short}</span><b>${meta.money ? gbp(values[key]) : values[key]}</b>
-      ${p ? `<div class="year-bar"><i style="width:${100 * clamp01(p.actual / p.target)}%"></i><em style="left:${100 * clamp01(p.expected / p.target)}%"></em></div><small class="${p.status}">${paceText(p)}</small>` :
+      ${p ? `<div class="year-bar"><i style="width:${100 * clamp01(p.actual / p.target)}%"></i><u style="left:${100 * clamp01(p.expected / p.target)}%"></u></div><small class="${p.status}">${paceText(p)}</small>` :
         `<small>${key === 'income' ? plural(s.incomes.length, 'month') : key === 'bjj' ? Math.round(s.hours) + ' h on the mats' : key === 'gym' ? s.days + ' training days' : plural(s.quarters.filter(q => q.pay >= 100).length, 'quarter') + ' on target'}</small>`}</div>`;
   }).join('')}</div>`;
 }

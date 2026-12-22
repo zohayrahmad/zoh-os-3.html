@@ -98,7 +98,7 @@ function commandResults(query) {
   for (const [id,label,p,ic] of LOG_TYPES) {
     if (id!=='close'||state.sales.active) add(ic,'Log '+label,pm(p).name,()=>act('log:'+id),id);
   }
-  [['train','bjj','Jiu-jitsu','bjj'],['train','gym','Gym','gym'],['money','gartner','Gartner bonus','career'],['money','income','Income','income'],['money','overview','Portfolio','money'],['money','sales','Remote sales','sales']].forEach(([t,k,n,i])=>add(i,n,'Go to',()=>goTo(t,k),k));
+  [['train','bjj','Jiu-jitsu','bjj'],['train','gym','Gym','gym'],['money','gartner','Gartner bonus','career'],['money','income','Income','income'],['money','overview','Portfolio','money'],...(state.sales.active?[['money','sales','Remote sales','sales']]:[])].forEach(([t,k,n,i])=>add(i,n,'Go to',()=>goTo(t,k),k));
   add('settings','Settings','Preferences and targets',()=>act('settings'));
   add('cloud','Backups','Export or restore data',()=>act('backup-menu'),'import file');
   if (!q.length) return rows;

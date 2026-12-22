@@ -181,9 +181,10 @@ function weekBoard(){
     ${state.sales.active?pipRow({room:'money',label:'Closes',go:'goto:money:sales',n:closes,goal:t.closes??1,act:'log:close',name:'Log a close'}):''}</div>`,
     {cls:'board-card',right:sectionLink('calendar','Calendar')});
 }
-function yearCard(){
-  const year=yearNow(), pace=planFor(year);
-  return card(String(year),yearTiles(year),{right:pace||recapSeason()?sectionLink('goto-year','Year'):sectionLink('plan','Set targets',`data-year="${year}"`)});
+function totalsCard(){
+  const kind=ui.totals, year=yearNow(), title={week:weekLabel(weekStartTs()),month:mkLong(monthKey(Date.now())).split(' ')[0],year:String(year)}[kind];
+  const right=kind!=='year'?sectionLink('totals-open','Review'):planFor(year)||recapSeason()?sectionLink('totals-open','Review'):sectionLink('plan','Set targets',`data-year="${year}"`);
+  return card(title,pivot('totals',kind,TOTALS)+(kind==='year'?yearTiles(year):periodTiles(kind)),{right,cls:'totals'});
 }
 function handoffSheet(){
   return sheetHead('Summary for Notion')+`<p class="note">Preview the text, copy it and paste it into your page. Nothing is sent to Notion automatically.</p>
@@ -202,7 +203,7 @@ function paceSky(n=14){
   return Array.from({length:count},(_,i)=>{
     const at=addWeeks(ws,i-count+1), then=weekScore(at,day), full=weekScore(at), c=full.counts, now=at===ws;
     const did=[c.gym&&c.gym+' gym',c.bjj&&c.bjj+' BJJ',c.closes&&plural(c.closes,'close')].filter(Boolean).join(', ')||'nothing logged';
-    return {ws:at,home:now,value:then.score,hit:full.score>=80,tick:weekTick(at),name:weekName(at),text:`${then.score} of 100 by ${name}`,
+    return {ws:at,home:now,value:then.score,tick:weekTick(at),name:weekName(at),text:`${then.score} of 100 by ${name}`,
       read:{label:`${weekName(at)}, by ${name}`,value:then.score,unit:'/ 100',line:day===7?`Finished with ${did}.`:`Finished on ${full.score} with ${did}.`}};
   });
 }
@@ -213,12 +214,12 @@ function todayHero(){
   const line=empty?'Log a session or a meeting and your week starts here.':usual==null?'Your score builds as you log.':Math.abs(gap)<=2?`Right on your usual pace for a ${name}.`:`${Math.abs(gap)} ${gap>0?'ahead of':'behind'} your usual ${name}.`;
   return roomField({cls:'today-hero',
     read:{label:'This week so far',value:now,unit:'/ 100',line,act:'<button class="read-act" data-act="score-info">Breakdown</button>'},
-    picture:skyline('pace',items,{label:'Week score at this point in the week',max:Math.max(50,...items.map(x=>x.value))*1.04,tint:'ice',thick:44,top:30,bottom:30,beads:false}),
+    picture:skyline('pace',items,{label:'Week score at this point in the week',max:Math.max(50,...items.map(x=>x.value))*1.04,tint:'ice',thick:42,top:26,bottom:42,foot:12}),axis:skyAxis(items),
   });
 }
 
 /* ---------- arranging Today ---------- */
-const TODAY_PARTS={reach:'Within reach',board:'This week',year:'The year',lately:'Lately'};
+const TODAY_PARTS={reach:'Within reach',board:'This week',year:'Your totals',lately:'Lately'};
 function todayLayout(){
   const p=state.settings.today||{}, known=Object.keys(TODAY_PARTS);
   const order=[...new Set([...(p.order||[]).filter(k=>known.includes(k)),...known])];
@@ -244,7 +245,7 @@ function renderToday(){
   callSleep=past.length?Math.round(past[Math.floor(past.length/2)]*2)/2:7.5;
   setRoom('review');
   const empty=isEmptyState(), {order,hidden}=todayLayout();
-  const parts={board:weekBoard,reach:()=>empty?'':reachCard(),year:()=>empty?'':yearCard(),lately:()=>empty?'':historyCard()};
+  const parts={board:weekBoard,reach:()=>empty?'':reachCard(),year:()=>empty?'':totalsCard(),lately:()=>empty?'':historyCard()};
   document.getElementById('screen-today').innerHTML=`${todayHero()}
     <div class="content"><section class="card call" id="call" data-room="${callRoom(briefItems[0])}">${callHTML()}</section>
     ${empty?`<section class="card start"><h2>Bring your records across</h2><p class="note">Restore a backup once and everything appears: training, meetings, pay and goals.</p>
@@ -275,7 +276,8 @@ function registerToday(){
       const {order,hidden}=todayLayout(), k=el.dataset.k;
       hidden.has(k)?hidden.delete(k):hidden.add(k);saveLayout(order,hidden);
     },
-    'goto-year':()=>{ui.reviewKind='year';goTo('review');},
+    // Today is always about now, even early in the week when Review opens on the last one.
+    'totals-open':()=>{ui.reviewKind=ui.totals;goTo('review');ui.reviewAnchor=Date.now();render();},
     'score-info':()=>openDraft({kind:'score'}),
     'pace-detail':el=>openDraft({kind:'pace',id:el.dataset.id}),
     'brief-move':el=>moveBrief(+el.dataset.dir),

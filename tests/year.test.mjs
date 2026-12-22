@@ -152,3 +152,48 @@ test('reviews older than the skyline still show the chosen period', () => {
   }
   assert.equal(run('skyWeeks().at(-1) === weekStartTs()'), true);
 });
+
+test('sales switched off counts towards nothing, past or present, and comes back intact', () => {
+  const run = app();
+  run(`for (let i=1;i<20;i++) gymOn(12,i); const saleAt=(m,d,cash)=>state.sales.closes.push({id:uid('c'),date:new Date(2026,m-1,d,12).getTime(),cash,rate:5,earnings:cash/20,role:'setter'});
+    saleAt(2,3,900); saleAt(12,14,1000); saleAt(12,16,2000); saleAt(12,17,5000); saleAt(12,21,700);
+    const last=addWeeks(weekStartTs(),-1);
+    state.reviews[reviewKey(last)]={completedAt:Date.now(),next:{gym:3,bjj:1,closes:4,focus:''}};
+    state.legacy.items.push({id:'s',name:'Close <10> deals',done:false,hitDate:null,locked:false,outcome:{metric:'sales',target:10,start:'2026-12-01',due:'2026-12-31'}});
+    clearCaches(); void 0`);
+  assert.equal(run('weekCounts(last).closes'), 3);
+  assert.ok(run("'sales' in weekScore(last).parts"));
+  const saved = run('state.sales.closes'), before = run('backupJSON()');
+  run('state.sales.active=false; clearCaches(); void 0');
+  assert.equal(run('weekCounts(last).closes + weekCounts(last).cash'), 0);
+  assert.equal(run("'sales' in weekScore(last).parts || 'sales' in weekScore(weekStartTs()).parts"), false);
+  assert.equal(run('targetsFor(weekStartTs()).closes'), null);
+  assert.equal(run('firstDataMonth()'), '2026-12');
+  assert.equal(run('yearStats(2026).closes + yearStats(2026).cash'), 0);
+  assert.equal(run("allWins().some(w=>w.pillar==='sales') || xpBreakdown().some(r=>r.pillar==='sales') || monthReport('2026-12').grades.some(g=>g.pillar==='sales')"), false);
+  for (const text of ["weekSky(last).items.map(i=>i.read.line+i.text).join()", "paceSky().map(i=>i.read.line).join()", "compareTable('week',last)+compareTable('month',last)+compareTable('quarter',last)", 'recentLogs().map(a=>a.title).join()', 'LOG_TYPES.length&&reviewNumbers(reviewDraft(last))', 'weekBoard()'])
+    assert.doesNotMatch(run(text), /close|sales|collected/i, text);
+  // A review finished while it is off leaves no zero target behind.
+  run(`draft=reviewDraft(weekStartTs()); draft.bankWin=false; saveReview(); draft=null; void 0`);
+  assert.equal(run('state.reviews[reviewKey(weekStartTs())].next.closes ?? null'), null);
+  run('delete state.reviews[reviewKey(weekStartTs())]; state.sales.active=true; clearCaches(); void 0');
+  assert.deepEqual(run('state.sales.closes'), saved);
+  assert.equal(run('backupJSON()'), before);
+});
+
+test('week and month totals use the plan for that period and show unlogged pay as expected', () => {
+  const run = app();
+  run(`gymOn(12,1); gymOn(12,8); gymOn(12,21); gymOn(12,22); matOn(12,21); gymOn(11,30);
+    for (let i=0;i<9;i++) state.career.meetings.push({id:uid('m'),date:new Date(2026,11,2,12).getTime(),notes:''});
+    state.gym.target=3; state.bjj.perWeek=2; state.career.target=8; state.money.baseMonthly=2000; clearCaches(); void 0`);
+  const week = run("periodPace('week')"), month = run("periodPace('month')");
+  assert.deepEqual(week.map(p => [p.key, p.actual, p.target, p.status]), [['gym', 2, 3, 'ahead'], ['bjj', 1, 2, 'on'], ['meetings', 9, 8, 'done']]);
+  // 31 days at three a week is thirteen sessions.
+  assert.deepEqual(month.map(p => [p.key, p.actual, p.target, p.status]), [['gym', 4, 13, 'behind'], ['bjj', 1, 9, 'behind'], ['meetings', 9, 8, 'done']]);
+  assert.match(run("periodTiles('month')"), /£2,000<\/b><small>Expected pay/);
+  assert.match(run("periodTiles('week')"), /Target hit in Dec<.*£2,000<\/b><small>Expected in Dec</s);
+  run(`state.money.incomes.push({id:'n',monthKey:'2026-11',amount:2100,sources:null,updated:Date.now()},{id:'d',monthKey:'2026-12',amount:2400,sources:null,updated:Date.now()}); clearCaches(); void 0`);
+  assert.match(run("periodTiles('month')"), /£2,400<\/b><small>£300 more than Nov/);
+  run('state.gym.target=0; clearCaches(); void 0');
+  assert.match(run("periodTiles('week')"), /No target set/);
+});

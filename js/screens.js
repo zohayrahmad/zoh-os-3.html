@@ -1,7 +1,7 @@
 /* Screens. Each one opens on its ribbon, then keeps to the few things you
    would act on. Longer histories open in place. */
 
-const ui = { tab: 'today', train: 'gym', money: 'overview', goals: 'horizon', reviewKind: 'week', pace: null, paceKey: 'gym', reviewAnchor: Date.now(), expand: {}, winFilter: 'all' };
+const ui = { tab: 'today', train: 'gym', money: 'overview', goals: 'horizon', totals: 'year', reviewKind: 'week', pace: null, paceKey: 'gym', reviewAnchor: Date.now(), expand: {}, winFilter: 'all' };
 
 function card(title, body, opts = {}) {
   const head = title != null ? `<div class="card-head"><h2 class="card-title">${title}</h2>${opts.right || ''}</div>` : '';

@@ -302,6 +302,13 @@ class Journey:
         self.page.reload()
         assert not self.ev("state.sales.active")
         assert not self.find("[data-seg=money][data-val=sales]").count()
+        # Off means off: no closes in the score, the reviews or the history.
+        for kind in ("week", "month", "quarter", "year"):
+            self.ev(f"(()=>{{ui.reviewKind='{kind}';goTo('review');}})()")
+            assert not self.ev("/\\b(sales|closes?|collected)\\b/i.test(document.querySelector('.screen.active').innerText)"), kind
+            self.check()
+        assert not self.ev("'sales' in weekScore(weekStartTs()).parts")
+        self.nav("money")
         self.use("[data-seg=money][data-val=overview]")
         self.use(".active .sales-toggle .switch")
         assert self.ev("state.sales.closes") == sales
@@ -399,6 +406,24 @@ class Journey:
         with self.page.expect_download() as image:
             self.act("share-week")
         assert image.value.suggested_filename.startswith("week-")
+
+    def totals(self):
+        """The four boxes on Today follow the week, the month or the year."""
+        self.nav("today")
+        saved = self.ev("JSON.stringify(state)")
+        for kind in ("week", "month", "year"):
+            self.use(f"[data-seg=totals][data-val={kind}]")
+            assert self.find(".totals .year-tiles > div").count() == 4
+            self.check()
+        self.use("[data-seg=totals][data-val=month]")
+        self.page.reload()
+        assert self.ev("ui.totals") == "month"
+        self.act("totals-open")
+        assert self.ev("ui.tab+ui.reviewKind") == "reviewmonth"
+        assert self.ev("JSON.stringify(state)") == saved
+        self.nav("today")
+        self.use("[data-seg=totals][data-val=year]")
+        assert self.find(".today-hero .sky-axis .end").inner_text() == "Now"
 
     def arrange(self):
         self.nav("today")
@@ -582,6 +607,7 @@ class Journey:
             self.year()
             self.days()
             self.arrange()
+            self.totals()
             self.recovery(folder)
             print(f"{self.width}px · interaction, integrity and offline reload passed")
         except Exception:
