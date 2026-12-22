@@ -59,7 +59,7 @@ test('Review dates stay independent of Train, future sessions are disabled and d
   assert.match(review,/data-act="tc-log" class="tc-gym" data-kind="gym" data-day="2026-01-31"/);
   assert.equal(run(`trainingCalendar('train')`), train);
   assert.match(run(`trainingCalendar('review',isoToTs('2026-02-04'))`),/data-day="2026-02-04"[^>]*aria-pressed="true"/);
-  run(`const ACTIONS = {}, document = { addEventListener(){} }; let result;
+  run(`const ACTIONS = {}, SHEETS = {}, document = { addEventListener(){} }; let result;
        function newDraft(kind) { return { kind, date:'2026-12-18' }; }
        function openDraft(value) { result = value; }
        registerCalendar(); ACTIONS['tc-log']({ dataset:{kind:'gym',day:'2026-01-31'} });`);

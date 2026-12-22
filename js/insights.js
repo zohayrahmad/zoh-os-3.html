@@ -3,7 +3,6 @@
 function insightPanel(section) {
   if (section === 'gym' || section === 'bjj') return trainingLab(section);
   if (section === 'overview') return monthlyScenarioPanel();
-  if (section === 'gartner') return bonusScenarioPanel();
   if (section === 'review') return patternsPanel();
   return '';
 }
@@ -30,7 +29,7 @@ function incomePathSummary() {
       pieces.push('If that pace holds, the average could reach target around ' + mkLabel(etaMk) + '.');
     }
   }
-  return esc(pieces.join(' '));
+  return esc(pieces.join(' ').replace(/-(?=£)/g, '−'));
 }
 
 function scenarioControls(label, value, max) {
@@ -45,29 +44,6 @@ function scenarioPair(a, x, b, y) {
   return `<div class="scenario-figures">
      <div><span>${a}</span><strong>${x}</strong></div><div><span>${b}</span><strong>${y}</strong></div>
   </div>`;
-}
-
-function bonusResult(g, n) {
-  const q = meetingScenario(g, n);
-  const pay = payoutPct(q.attainment);
-  return scenarioPair('Estimated net', gbp2(q.net), 'Extra take-home', '+' + gbp2(q.netGain)) +
-    `<p class="note">${q.count} meetings · ${pay}% payout · ${gbp2(q.gross)} gross</p>`;
-}
-
-function bonusScenarioPanel() {
-  const g = gartnerNow();
-  if (!g.next) return '';
-  const n=g.next.meetings-g.count;
-  return card('What if I book more?',
-    `<div data-sim="bonus">
-       <div class="scenario-caption">Extra meetings <b data-sim-count>${n}</b></div>
-       ${scenarioControls('Extra meetings', n, g.toMax)}
-       <div data-sim-result aria-live="polite">${bonusResult(g, n)}</div>
-     </div>
-     <details class="phone-info"><summary>Bonus rules</summary>
-      <p>No payout below 100% of target. Payout only increases at 140% and 170% attainment. Counts round up to whole meetings.</p>
-      <p>${g.label} pays in ${mkLabel(g.payMonth)}. Your take-home estimate is ${state.career.gartner.takeHome}% of gross.</p>
-     </details>`, {cls:'insight-panel'});
 }
 
 function monthlyResult(role, qty, withBonus) {
@@ -97,11 +73,11 @@ function monthlyScenarioPanel() {
   const s = incomeScenario(role);
   const buttons = active ? ['setter', 'closer'].map(key =>
     `<button data-act="sim-role" data-role="${key}" aria-pressed="${key === role}">${cap(key)}</button>`).join('') : '';
-  return card('Sales · '+mkLabel(monthKey(Date.now())),
+  return card('What if you close more?',
     `<div data-sim="income" data-role="${role}">
       ${active ? `<div class="scenario-heading">
         <div class="scenario-toggle">${buttons}</div>
-        <div class="scenario-caption">Deals <b data-sim-count>${s.deals}</b></div>
+        <div class="scenario-caption"><b data-sim-count>${s.deals}</b> deals a month</div>
       </div>${scenarioControls('Deals per month', s.deals, dealSliderMax(role))}` : ''}
       ${s.bonus?'<label class="scenario-check"><input type="checkbox" checked> Include estimated net bonus due this month</label>':''}
       <div data-sim-result aria-live="polite">${monthlyResult(role, s.deals, true)}</div>
@@ -117,8 +93,7 @@ function updateScenario(el) {
     panel.querySelector('[data-step="-1"]').disabled = value <= 0;
     panel.querySelector('[data-step="1"]').disabled = value >= Number(slider.max);
   }
-  panel.querySelector('[data-sim-result]').innerHTML = panel.dataset.sim === 'bonus' ?
-    bonusResult(gartnerNow(), value) :
+  panel.querySelector('[data-sim-result]').innerHTML =
     monthlyResult(panel.dataset.role, value, panel.querySelector('[type=checkbox]')?.checked ?? true);
 }
 

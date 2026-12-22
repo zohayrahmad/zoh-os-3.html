@@ -1,301 +1,356 @@
-/* =========================================================
-   Zoh OS: screens
-   ========================================================= */
+/* Screens. Each one opens on its room, then keeps to the few things you
+   would act on. Longer histories open in place. */
 
 const ui = { tab: 'today', train: 'gym', money: 'overview', reviewKind: 'week', reviewAnchor: Date.now(), expand: {}, winFilter: 'all' };
 
 function card(title, body, opts = {}) {
-  const head = title != null ? '<div class="card-head"><div class="card-title">' + (opts.dot ? '<span class="pdot" style="--c:' + opts.dot + '"></span>' : '') + title + '</div>' + (opts.right || '') + '</div>' : '';
-  return '<section class="card ' + (opts.cls || '') + '"' + (opts.id ? ' id="' + opts.id + '"' : '') + '>' + head + body + '</section>';
+  const head = title != null ? `<div class="card-head"><h2 class="card-title">${title}</h2>${opts.right || ''}</div>` : '';
+  return `<section class="card ${opts.cls || ''}"${opts.id ? ` id="${opts.id}"` : ''}${opts.room ? ` data-room="${opts.room}"` : ''}>${head}${body}</section>`;
 }
-function pageHead(kicker,title) {
-  const calendar = kicker==='Train'||kicker==='Review' ?
-    `<button class="tc-jump" data-act="tc-jump" aria-label="Training calendar">${icon('calendar-days')}<span>Calendar</span></button>` : '';
-  return `<div class="page-head"><h1 class="page-title">${title}</h1>${calendar}<button class="quick-add desktop" data-act="log-menu">${icon('plus')} Quick log</button></div>`;
-}
-function splitPanels(h) { return '<div class="panels"><div>'+h+'</div></div>'; }
-const SIDE = '</div><div>';
-
 function seg(name, current, options) {
-  return '<div class="seg" role="group" aria-label="View">' + options.map(([id, label]) =>
-    '<button class="' + (id === current ? 'on' : '') + '" aria-pressed="' + (id === current) + '" data-act="seg"  data-seg="' + name + '" data-val="' + id + '">' + esc(label) + '</button>').join('') + '</div>';
+  return `<div class="seg" role="group" aria-label="View">${options.map(([id, label]) =>
+    `<button class="${id === current ? 'on' : ''}" aria-pressed="${id === current}" data-act="seg" data-seg="${name}" data-val="${id}">${esc(label)}</button>`).join('')}</div>`;
 }
-function stat(label, val, sub) { return '<div class="stat"><div class="label">' + label + '</div><div class="stat-val">' + val + '</div>' + (sub ? '<div class="stat-sub">' + sub + '</div>' : '') + '</div>'; }
 function moreList(key, items, n, renderItem) {
   const open = ui.expand[key];
   const shown = open ? items : items.slice(0, n);
-  return shown.map(renderItem).join('') + (items.length > n ? '<button class="more-btn" data-act="expand" data-key="' + key + '">' + (open ? 'Show less' : 'Show all ' + items.length) + '</button>' : '');
+  return shown.map(renderItem).join('') + (items.length > n ? `<button class="more-btn" data-act="expand" data-key="${key}">${open ? 'Show fewer' : 'Show all ' + items.length}</button>` : '');
 }
+function lineItem(attrs, title, sub, side = '', note = '') {
+  return `<button class="line" ${attrs}><span class="line-main"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="line-side">${side}${note ? `<small>${note}</small>` : ''}</span></button>`;
+}
+const calendarTool = () => `<button class="pivot-tool" data-act="calendar" aria-label="Training calendar">${icon('calendar-days')}</button>`;
+
 /* ======================= TRAIN ======================= */
 function renderTrain() {
-  const el = document.getElementById('screen-train');
-  let h = pageHead('Train', ui.train === 'gym' ? 'Gym' : 'Jiu-jitsu') + seg('train', ui.train, [['gym', 'Gym'], ['bjj', 'BJJ']]);
-  h += splitPanels(ui.train === 'gym' ? gymView() : bjjView());
-  el.innerHTML = h;
+  setRoom(ui.train);
+  document.getElementById('screen-train').innerHTML = ui.train === 'gym' ? gymView() : bjjView();
 }
-function weeklyColumns(countFn, targetFn, color, n = 12) {
-  const bars = [];
-  for (let i = n - 1; i >= 0; i--) {
-    const ws = addWeeks(weekStartTs(), -i), v = countFn(ws), t = targetFn(ws);
-    const d = new Date(ws);
-    bars.push({ label: i % 2 === 0 ? d.getDate() + '/' + (d.getMonth() + 1) : '', value: v, color, dim: i === 0, showValue: false,
-      tip: tipRows('Week of ' + d.getDate() + ' ' + MONTHS[d.getMonth()], [{ label: 'Sessions', value: v + ' / ' + t }]) });
-  }
-  return bars;
+const TRAIN_TABS = [['gym', 'Gym'], ['bjj', 'Jiu-jitsu']];
+function weekLine(n, target, word) {
+  if (!target) return 'Target paused this week.';
+  const left = target - n, days = 8 - (new Date().getDay() || 7);
+  return left <= 0 ? `Target of ${target} hit. Anything more is extra.` : `${left} more ${left === 1 ? word : word + 's'} by Sunday to hit ${target}. ${plural(days, 'day')} left.`;
 }
 function gymView() {
-  const G = state.gym, ws = weekStartTs(), t = targetsFor(ws);
-  const thisWeek = gymIn(ws, addWeeks(ws, 1)).length, str = gymStreak();
-  let h = '<div class="stats">' + stat('This week', thisWeek + '<small>/' + t.gym + '</small>', t.fromReview ? 'your target' : 'default target') +
-    stat('4-wk rate', trailingRate(G.sessions).toFixed(1) + '<small>/wk</small>', 'target ' + G.target) +
-    stat('On-target', str.current + '<small>wk</small>', 'best ' + str.best + ' wk') + '</div>';
+  const G = state.gym, ws = weekStartTs(), t = targetsFor(ws), n = gymIn(ws, addWeeks(ws, 1)).length;
+  const str = gymStreak(), year = yearNow(), total = gymIn(yearBounds(year).start, yearBounds(year).end).length;
+  const sky = sessionSky('gym');
+  let h = roomField({
+    top: pivot('train', 'gym', TRAIN_TABS, calendarTool()),
+    read: { label: 'This week', value: n, unit: 'of ' + (t.gym || '0') + ' sessions', line: weekLine(n, t.gym, 'session') },
+    picture: skyline('gym', sky, { label: 'Gym sessions by week' }), axis: skyAxis(sky),
+  });
+  h += '<div class="content">' + facts([['Four-week rate', trailingRate(G.sessions).toFixed(1), '/wk'], ['Target streak', str.current, 'wk', str.best > str.current ? 'best ' + str.best : ''], ['In ' + year, total, '']]);
   h += trainingLab('gym');
-  h += card('Sessions per week', columnChart(weeklyColumns(w => gymIn(w, addWeeks(w, 1)).length, w => targetsFor(w).gym, 'var(--gym)'),
-    { target: G.target, targetLabel: 'target ' + G.target, aria: 'Gym sessions per week, last 12 weeks' }) + '<div class="note small faint">Last 12 weeks · current week faded</div>',
-    { dot: 'var(--gym)', right: '<button class="btn sm ghost" data-act="log:gym">Log</button>' });
 
-  h+=SIDE;
   const ps = physiqueScore(), cur = latestPhysiqueRating();
   const curVal = cur && cur.week === weekKey() ? cur.value : null;
-  let chips = '';
-  for (let i = 1; i <= 10; i++) chips += '<button class="chip' + (curVal === i ? ' on' : '') + '" style="--c:var(--gym);min-width:42px" data-act="rate-physique" aria-pressed="' + (curVal===i) + '" data-v="' + i + '">' + i + '</button>';
-  const ratings = state.physique.ratings.slice().sort((a, b) => a.date - b.date).slice(-10);
-  h += card('Physique', '<div class="row between"><div><div class="mid-num">' + ps.score + '<small>/ 100</small></div><div class="note">Consistency ' + Math.round(ps.consistency * 100) + '% · coverage ' + Math.round(ps.balance * 100) + '%' + (ps.rating != null ? ' · rating ' + Math.round(ps.rating * 10) + '/10' : '') + '</div></div>' +
-    '<span class="pill ' + (ps.score >= 75 ? 'good' : ps.score >= 50 ? 'warn' : 'bad') + '">' + (ps.score >= 75 ? 'On track' : ps.score >= 50 ? 'Drifting' : 'Behind') + '</span></div>' +
-    (ratings.length > 2 ? '<div class="mt12">' + columnChart(ratings.map((r, i) => ({ label: '', value: r.value, color: 'var(--gym)', dim: i < ratings.length - 1, tip: tipRows(fmtDate(r.date), [{ label: 'Rating', value: r.value + '/10' }]) })), { height: 70, aria: 'Recent physique ratings' }) + '</div>' : '') +
-    '<div class="flabel mt12">Rate this week' + (curVal ? ' · rated ' + curVal : '') + '</div><div class="rating-scale">' + chips + '</div>');
-
-  const active = state.injuries.filter(i => !i.resolved);
-  h += card('Injuries', (active.length ? active.map(i => '<div class="list-item">' + liIcon('gym', 'injury') + '<button class="li-main" data-act="edit" data-kind="injury" data-id="'+esc(i.id)+'"><div class="li-title">' + esc(i.name) + '</div><div class="li-sub">Flagged ' + fmtDay(i.started) + ' · ' + Math.max(0,daysAgo(i.started)) + ' days</div></button><button class="btn sm ghost" data-act="resolve-injury" data-id="' + esc(i.id) + '">Cleared</button></div>').join('') : '<div class="empty">No active injuries</div>') +
-    '<button class="more-btn" data-act="log:injury">+ Flag an injury</button>', { cls: 'flush' });
+  const ratings = state.physique.ratings.slice().sort((a, b) => a.date - b.date).slice(-12);
+  const scale = Array.from({ length: 10 }, (_, i) => `<button class="${curVal != null && i < curVal ? 'fill' : ''}" data-act="rate-physique" aria-pressed="${curVal === i + 1}" data-v="${i + 1}" aria-label="${i + 1} of 10">${i + 1}</button>`).join('');
+  h += card('Physique', `<p class="note">${curVal ? `You gave this week ${curVal}.` : 'How do you look and feel this week?'} ${ps.score} / 100 with consistency and coverage counted in.</p>
+    <div class="tens">${scale}</div>
+    ${ratings.length > 2 ? `<div class="spark" role="img" aria-label="Ratings: ${ratings.map(r => r.value).join(', ')}">${ratings.map((r, i) => `<i class="${i === ratings.length - 1 ? 'on' : ''}" style="--h:${r.value * 10}%"><b>${i === 0 || i === ratings.length - 1 ? r.value : ''}</b></i>`).join('')}</div>` : ''}`);
 
   const pbs = G.pbs.slice().sort((a, b) => b.date - a.date);
-  h += card('Personal bests', (pbs.length ? moreList('pbs', pbs, 4, p => '<button class="list-item tap" style="width:100%;text-align:left" data-act="edit" data-kind="pb" data-id="' + esc(p.id) + '">' + liIcon('gym', 'pb') + '<div class="li-main"><div class="li-title">' + esc(p.name) + '</div></div><div class="li-side faint">' + fmtDay(p.date) + '</div></button>') : '<div class="empty">No PBs yet</div>') +
-    '<button class="more-btn" data-act="log:pb">+ Add a PB</button>', { cls: 'flush' });
+  h += card('Personal bests', pbs.length ? moreList('pbs', pbs, 3, p => lineItem(`data-act="edit" data-kind="pb" data-id="${esc(p.id)}"`, esc(p.name), '', fmtDay(p.date))) : '<p class="note">Log one when it happens. It goes in your win vault too.</p>',
+    { right: sectionLink('log:pb', 'Add') });
 
-  h += trainingCalendar('train',Date.now());
+  const active = state.injuries.filter(i => !i.resolved);
+  h += card('Injuries', active.length ? active.map(i => `<div class="line"><button class="line-main" data-act="edit" data-kind="injury" data-id="${esc(i.id)}"><b>${esc(i.name)}</b><small>Flagged ${fmtDay(i.started)}, ${plural(Math.max(0, daysAgo(i.started)), 'day')}</small></button>
+    <button class="btn sm ghost" data-act="resolve-injury" data-id="${esc(i.id)}">Cleared</button></div>`).join('') : '<p class="note">Nothing active.</p>', { right: sectionLink('log:injury', 'Flag one') });
+
   const sess = G.sessions.slice().sort((a, b) => b.date - a.date);
-  h += card('Session log', sess.length ? moreList('gymlog', sess, 8, s => '<button class="list-item tap" style="width:100%;text-align:left" data-act="edit" data-kind="gym" data-id="' + esc(s.id) + '">' +
-    '<div class="li-main"><div class="li-title">' + (s.muscles.length ? s.muscles.map(cap).join(' · ') : 'Session') + '</div>' + (s.notes ? '<div class="li-sub">' + esc(s.notes) + '</div>' : '') + '</div>' +
-    '<div class="li-side">' + fmtDay(s.date) + (s.quality ? '<div class="faint small">' + s.quality + '/5</div>' : '') + '</div></button>') : '<div class="empty">No sessions yet</div>', { cls: 'flush' });
-  return h;
+  h += card('Session log', sess.length ? moreList('gymlog', sess, 5, s => lineItem(`data-act="edit" data-kind="gym" data-id="${esc(s.id)}"`, s.muscles.length ? s.muscles.map(cap).join(', ') : 'Session', esc(s.notes), fmtDay(s.date), s.quality ? s.quality + '/5' : 'Rate'))
+    : '<p class="note">Your sessions will appear here.</p>', { right: sectionLink('calendar', 'Calendar') });
+  return h + '</div>';
 }
 
+/* The belt takes on blue as the estimate rises. Stripes follow the model. */
+function beltBar(be) {
+  const stripes = [0, 1, 2, 3].map(i => `<i class="${i < be.predictedStripes ? 'on' : ''}"></i>`).join('');
+  return `<div class="belt" role="img" aria-label="White belt, ${be.pct}% of the way to blue, ${plural(be.predictedStripes, 'stripe')} predicted"><div class="belt-dye" style="--dye:${be.pct}%"></div><div class="belt-tip">${stripes}</div></div>`;
+}
+function beltDate(perWeek) {
+  const { projection: p } = beltEstimate();
+  if (!p.hoursLeft) return null;
+  return perWeek > 0 ? localMidnight(Date.now(), Math.ceil(p.hoursLeft / (perWeek * p.avgSessionHours) * 7)) : null;
+}
+function beltPace(perWeek) {
+  const be = beltEstimate(), ts = beltDate(perWeek);
+  if (!be.projection.hoursLeft) return `<b>Mat hours done</b><span>The rest is your coach’s call.</span>`;
+  const years = ts ? (ts - Date.now()) / (365.25 * DAY) : 0;
+  return ts ? `<b>${new Date(ts).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</b><span>${years < 1 ? plural(Math.max(1, Math.round(years * 12)), 'month') : years.toFixed(1).replace('.0', '') + ' years'} at ${perWeek} a week</span>` : '<b>No date yet</b><span>Move the slider</span>';
+}
 function bjjView() {
-  const B = state.bjj, be = beltEstimate(), ws = weekStartTs(), t = targetsFor(ws);
-  const thisWeek = bjjIn(ws, addWeeks(ws, 1)).length;
-  const p = be.projection;
-  const proj = (label, ts, sub) => '<div class="row between" style="padding:8px 0;border-top:1px solid var(--line)"><div><div style="font-size:14px;font-weight:600">' + label + '</div><div class="faint small">' + sub + '</div></div><b>' + (ts ? fmtMonthYear(ts) : '—') + '</b></div>';
-  const stripes = [0, 1, 2, 3].map(i => '<i class="' + (i < be.predictedStripes ? '' : 'off') + '"></i>').join('');
-  let h = card('Blue belt estimate',
-    '<div class="row between"><div><div class="big-num">' + be.pct + '<small>%</small></div><div class="note mt8"><b>' + be.stage.label + '</b> · predicts ' + plural(be.predictedStripes, 'stripe') + '</div></div>' +
-    '<div class="belt-vis" role="img" aria-label="White belt, ' + be.predictedStripes + ' stripes"><div class="bar-black">' + stripes + '</div></div></div>' +
-    '<div class="mt16">' + be.pillars.map(pl => '<div class="target-row"><div class="target-top"><span>' + pl.label + ' <span class="faint small">' + Math.round(pl.weight * 100) + '%</span></span><b>' + (pl.score == null ? '<span class="faint">' + (pl.id === 'skill' ? 'from Mat Log' : 'needs data') + '</span>' : Math.round(pl.score * 100) + '%') + '</b></div>' + bar(pl.score || 0, 'var(--bjj)', 'thin') + '</div>').join('') + '</div>' +
-    '<div class="mt16"><div class="row between"><span class="label">Mat time</span><span class="small muted">' + Math.round(be.hours) + ' / ' + be.hoursTarget + ' h</span></div><div class="mt8">' + bar(be.hours / be.hoursTarget, 'var(--bjj)') + '</div></div>' +
-    '<div class="mt12">' + proj('At your recent pace', p.atRecent, p.recentHoursPerWeek.toFixed(1) + ' h/week over 8 weeks') +
-    proj('At ' + p.perWeekGoal + ' sessions a week', p.atTarget, 'your weekly target') + proj('At ' + p.rampTo + ' sessions a week', p.atRamp, 'if you ramp up') + '</div>' +
-    '<p class="note small mt8">Dates estimate the hours benchmark. Your coach decides promotions.</p><details class="more"><summary>Blue belt checklist (' + be.checklist.filter(c => c.status === 2).length + '/' + be.checklist.length + ')</summary><div class="mt8">' +
-    be.checklist.map(c => '<div class="check"><div class="ci s' + c.status + '">' + (c.status ? icon('check') : '') + '</div><div>' + esc(c.label) + '<small>' + esc(c.group) + '</small></div></div>').join('') + '</div></details>' +
-    '<div class="note mt12 small">' + (be.linked ? 'Skill and roll results come from Mat Log (synced ' + fmtDay(B.matlog.importedAt) + ').' : 'Same model as Mat Log. Link Mat Log to add technical skill and roll results.') +
-    (be.prior ? ' Includes ' + be.prior + ' sessions before tracking (~' + Math.round(be.priorHours) + ' h).' : '') + (be.estimatedMinutes ? ' ' + be.estimatedMinutes + ' sessions use your typical length of ' + B.sessionMinutes + ' min.' : '') + '</div>' +
-    '<button class="btn block line mt12" data-act="link-matlog">' + icon('link') + (be.linked ? 'Update from Mat Log backup' : 'Link Mat Log backup') + '</button>',
-    { dot: 'var(--bjj)' });
+  const B = state.bjj, be = beltEstimate(), ws = weekStartTs(), t = targetsFor(ws), p = be.projection;
+  const n = bjjIn(ws, addWeeks(ws, 1)).length, sky = sessionSky('bjj');
+  const sess = B.sessions.slice().sort((a, b) => b.date - a.date);
+  let h = roomField({
+    top: pivot('train', 'bjj', TRAIN_TABS, calendarTool()),
+    read: { label: 'Ready for blue', value: be.pct, unit: '%', line: `${be.stage.label}. ${Math.round(be.hours)} of ${be.hoursTarget} mat hours.` },
+    picture: beltBar(be),
+  });
+  h += '<div class="content">';
+  h += card('Your blue belt date', `<div class="belt-pace" data-belt aria-live="polite">${beltPace(Math.max(1, p.perWeekGoal))}</div>
+    <label class="slide"><span class="sr-only">Sessions a week</span><input type="range" min="1" max="6" step="1" value="${Math.max(1, Math.min(6, p.perWeekGoal))}" data-belt-pace><span class="slide-ticks" aria-hidden="true">${[1, 2, 3, 4, 5, 6].map(i => `<i>${i}</i>`).join('')}</span></label>
+    <p class="note">${p.atRecent ? `You have averaged ${(p.recentHoursPerWeek / p.avgSessionHours).toFixed(1)} a week lately, which lands in ${new Date(p.atRecent).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}.` : 'No sessions in the last eight weeks.'} Dates use mat hours only. Your coach decides promotion.</p>`);
 
-  const belt=h; h='';
-  h += '<div class="stats">' + stat('This week', thisWeek + '<small>/' + t.bjj + '</small>', 'target') + stat('12-wk rate', be.perWeek12.toFixed(1) + '<small>/wk</small>', '12-week average') + stat('Sessions', be.sessions + be.prior, Math.round(be.hours) + ' h total') + '</div>';
-  h += trainingLab('bjj') + trainingCalendar('train',Date.now());
-  h += card('Sessions per week', columnChart(weeklyColumns(w => bjjIn(w, addWeeks(w, 1)).length, w => targetsFor(w).bjj, 'var(--bjj)'),
-    { target: B.perWeek, targetLabel: 'target ' + B.perWeek, aria: 'BJJ sessions per week, last 12 weeks' }), { dot: 'var(--bjj)', right: '<button class="btn sm ghost" data-act="log:bjj">Log</button>' });
+  h += card('This week and back', `<div class="body-sky" data-reads><div class="read" data-read aria-live="polite">${reading({ label: 'This week', value: n, unit: 'of ' + (t.bjj || 0), line: weekLine(n, t.bjj, 'session') })}</div>${skyline('bjj', sky, { label: 'BJJ sessions by week' })}${skyAxis(sky)}</div>`,
+    { right: sectionLink('lab-log-bjj', 'Log') });
+
+  h += card('What the estimate counts', be.pillars.map(pl => `<div class="part"><div class="row between"><b>${pl.label}</b><span>${pl.score == null ? (pl.id === 'skill' ? 'Needs Mat Log' : 'Needs ratings') : Math.round(pl.score * 100) + '%'}</span></div><div class="part-bar"><i style="width:${(pl.score || 0) * 100}%"></i></div></div>`).join('') +
+    `<details class="more"><summary>Checklist, ${be.checklist.filter(c => c.status === 2).length} of ${be.checklist.length} done</summary>${be.checklist.map(c => `<div class="check"><span class="ci s${c.status}">${c.status ? icon('check') : ''}</span><span>${esc(c.label)}<small>${esc(c.group)}</small></span></div>`).join('')}</details>
+    <p class="note">${be.linked ? 'Skill and roll results come from Mat Log, updated ' + fmtDay(B.matlog.importedAt) + '.' : 'Uses the same model as Mat Log. Link it to count technique and rolls.'}${be.prior ? ` Includes ${be.prior} sessions from before tracking.` : ''}${be.estimatedMinutes ? ` ${plural(be.estimatedMinutes, 'session')} without a length count as ${B.sessionMinutes} minutes.` : ''}</p>
+    <button class="btn line block mt12" data-act="link-matlog">${icon('link')}${be.linked ? 'Update from Mat Log' : 'Link Mat Log'}</button>`);
+  h += trainingLab('bjj');
 
   if (B.compDate && B.compDate >= todayIso()) {
-    const dd = calendarIndex(dateInputToTs(B.compDate)) - calendarIndex(Date.now());
-    h += card('Competition', '<div class="mid-num">' + dd + '<small>days</small></div><div class="note">' + fmtDate(dateInputToTs(B.compDate)) + '</div>');
+    h += card('Competition', `<div class="big-num">${calendarIndex(dateInputToTs(B.compDate)) - calendarIndex(Date.now())}<small>days to go</small></div><p class="note">${fmtDate(dateInputToTs(B.compDate))}</p>`);
   }
-  const insts = B.instructionals;
-  h += card('Instructionals', (insts.length ? insts.map(i => '<div class="list-item"><button class="ci" aria-label="Complete ' + esc(i.name) + '" aria-pressed="' + !!i.done + '" data-act="toggle-inst"  data-id="' + esc(i.id) + '" style="width:24px;height:24px;border-radius:50%;display:grid;place-items:center;' + (i.done ? 'background:var(--bjj)' : 'box-shadow:inset 0 0 0 1.5px var(--line-2)') + '">' + (i.done ? '<svg viewBox="0 0 24 24" style="width:13px;height:13px;stroke:#fff;stroke-width:3;fill:none">' + ICONS.check + '</svg>' : '') + '</button>' +
-    '<button class="li-main" data-act="edit" data-kind="inst" data-id="' + esc(i.id) + '"><div class="li-title" style="' + (i.done ? 'color:var(--text-3);text-decoration:line-through' : '') + '">' + esc(i.name) + '</div></button><button class="faint" data-act="delete-inst" data-id="' + esc(i.id) + '" aria-label="Remove">×</button></div>').join('') : '<div class="empty">Add your study queue</div>') +
-    '<button class="more-btn" data-act="add-inst">+ Add instructional</button>', { cls: 'flush' });
-
-  const info=h;
-  h='';
-  const sess = B.sessions.slice().sort((a, b) => b.date - a.date);
-  h += card('Logged here', sess.length ? moreList('bjjlog', sess, 6, s => '<button class="list-item tap" style="width:100%;text-align:left" data-act="edit" data-kind="bjj" data-id="' + esc(s.id) + '">' +
-    '<div class="li-main"><div class="li-title">' + (s.minutes || B.sessionMinutes) + ' min' + (s.rounds ? ' · ' + s.rounds + ' rounds' : '') + '</div>' + (s.notes ? '<div class="li-sub">' + esc(s.notes) + '</div>' : '') + '</div>' +
-    '<div class="li-side">' + fmtDay(s.date) + (s.quality ? '<div class="faint small">' + s.quality + '/5</div>' : '') + '</div></button>') : '<div class="empty">No local sessions logged</div>', { cls: 'flush' });
-  return info+SIDE+belt+h;
+  const insts = B.instructionals.slice().sort((a, b) => Number(a.done) - Number(b.done));
+  h += card('Study queue', insts.length ? moreList('insts', insts, 4, i => `<div class="line"><button class="tick ${i.done ? 'on' : ''}" aria-label="${i.done ? 'Reopen' : 'Finish'} ${esc(i.name)}" aria-pressed="${!!i.done}" data-act="toggle-inst" data-id="${esc(i.id)}">${i.done ? icon('check') : ''}</button>
+    <button class="line-main" data-act="edit" data-kind="inst" data-id="${esc(i.id)}"><b class="${i.done ? 'struck' : ''}">${esc(i.name.split(' - ')[0])}</b><small>${esc(i.name.split(' - ').slice(1).join(' - '))}</small></button></div>`) : '<p class="note">Add an instructional to work through.</p>', { right: sectionLink('add-inst', 'Add') });
+  h += card('Session log', sess.length ? moreList('bjjlog', sess, 5, s => lineItem(`data-act="edit" data-kind="bjj" data-id="${esc(s.id)}"`, `${s.minutes || B.sessionMinutes} min${s.rounds ? ', ' + plural(s.rounds, 'round') : ''}`, esc(s.notes), fmtDay(s.date), s.quality ? s.quality + '/5' : 'Rate'))
+    : '<p class="note">Sessions you log here will show up.</p>', { right: sectionLink('calendar', 'Calendar') });
+  return h + '</div>';
 }
 
 /* ======================= MONEY ======================= */
 function renderMoney() {
-  const el = document.getElementById('screen-money');
-  const opts = [['overview', 'Overview'], ['income', 'Income'], ['gartner', 'Gartner']];
-  if (state.sales.active) opts.push(['sales', 'Sales']);
-  if (!opts.find(o => o[0] === ui.money)) ui.money = 'overview';
-  const titles = { overview: 'Path to ' + gbp(state.money.target), income: 'Income', gartner: 'Gartner bonus', sales: 'Sales' };
-  let h = pageHead('Money', esc(titles[ui.money])) + seg('money', ui.money, opts);
-  h += splitPanels({ overview: moneyOverview, income: incomeView, gartner: gartnerView, sales: salesView }[ui.money]());
-  el.innerHTML = h;
+  if (ui.money === 'sales' && !state.sales.active) ui.money = 'overview';
+  setRoom(ui.money === 'gartner' ? 'career' : 'money');
+  document.getElementById('screen-money').innerHTML = { overview: moneyOverview, income: incomeView, gartner: gartnerView, sales: salesView }[ui.money]();
 }
+function moneyPivot() {
+  return pivot('money', ui.money, [['overview', 'Path'], ['income', 'Income'], ['gartner', 'Gartner'], ...(state.sales.active ? [['sales', 'Sales']] : [])]);
+}
+function incomeSky(ahead = 3) {
+  const now = monthKey(Date.now()), first = incomesSorted()[0]?.monthKey || now, proj = monthProjection();
+  const months = monthSpan(first, ahead);
+  const items = months.map(mk => {
+    const e = incomeFor(mk), bonus = bonusInPayMonth(mk)?.takeHome || 0;
+    const edit = `<button class="read-act" data-act="capital-month" data-month="${mk}">${e ? 'Edit' : 'Log it'}</button>`;
+    const tick = MONTHS[Number(mk.slice(5)) - 1];
+    if (e) {
+      const parts = e.sources ? INCOME_SOURCES.filter(s => e.sources[s.id]).map(s => `${s.label} ${gbp(e.sources[s.id], true)}`).join(', ') : 'Logged as one total.';
+      return { mk, tick, value: incomeTotal(e), hit: incomeTotal(e) >= state.money.target, name: mkLong(mk), text: gbp(incomeTotal(e), true), read: { label: mkLong(mk), value: gbp(incomeTotal(e), true), line: parts, act: edit } };
+    }
+    if (mk < now) return { mk, tick, value: 0, name: mkLong(mk), text: 'not logged', read: { label: mkLong(mk), value: '–', line: 'Nothing logged. Check your statement.', act: edit } };
+    const value = mk === now ? proj.projected : state.money.baseMonthly + bonus;
+    const line = [`${gbp(state.money.baseMonthly, true)} base`, bonus && `${gbp(bonus, true)} bonus`, mk === now && proj.projComm > 0 && `${gbp(proj.projComm, true)} commission`].filter(Boolean).join(' + ') + '.';
+    return { mk, tick, value, ghost: true, name: mkLong(mk) + ', expected', text: gbp(value, true), read: { label: mkLong(mk) + ', expected', value: gbp(value, true), line, act: mk === now ? edit : '' } };
+  });
+  return { items, now: months.indexOf(now) };
+}
+function monthAxis(items) {
+  const n = items.length;
+  return `<div class="sky-axis" aria-hidden="true">${items.map((x, i) => `<span class="mid" style="left:${(100 * (i + .5) / n).toFixed(2)}%">${n > 9 ? x.tick[0] : x.tick}</span>`).join('')}</div>`;
+}
+function shortGbp(n) { return n >= 1000 ? '£' + +(n / 1000).toFixed(1) + 'k' : gbp(n, true); }
 function moneyOverview() {
-  const M = state.money, mp = moneyPath(), tr = mp.trend, proj = monthProjection();
-  const period = tr.months ? 'Average · last '+Math.min(3,tr.months)+' logged' : 'Monthly base';
-  const logged=proj.logged!=null, mk=monthKey(Date.now());
-  const observations=Array.from({length:6},(_,i)=>incomeFor(addMonthsMk(mk,i-5)));
-  const level=Math.max(1,...observations.map(x=>x?incomeTotal(x):0));
-  const bars=observations.map((item,i)=>{
-    const val=item?incomeTotal(item):0, month=addMonthsMk(mk,i-5);
-    return `<button data-act="capital-month" data-month="${month}" aria-label="${mkLabel(month)} · ${item?gbp(val,true):'Log income'}">
-      <i style="height:${item?Math.max(4,100*val/level):4}%"></i></button>`;
-  }).join('');
-  const estimate = logged?'Received':'Estimated pay';
-  let h = card(null,`<div class="income-top"><div><div class="label">${period}</div>
-    <div class="big-num mt8">${gbp(mp.ref,true)}<small>/ mo</small></div></div>
-    ${tr.months?`<div class="income-mini">${bars}</div>`:''}</div>
-    <div class="mt16">${bar(mp.ref/mp.target,'#63dcc1','thin')}</div>
-    <div class="row between mt8 small"><span>${Math.round(mp.ref/mp.target*100)}% of ${gbp(mp.target,true)}</span>
-    ${tr.months?'<span>Best '+gbp(tr.best,true)+' · '+mkShort(tr.bestMk)+'</span>':''}</div>
-    ${yearReceipt()}<div class="note">${incomePathSummary()}</div>`,{cls:'income-hero'});
-  h += card(null, `<div class="row between"><div><div class="label">${estimate} · ${mkLabel(proj.mk)}</div>
-    <div class="mid-num mt8">${cashLabel(logged?proj.logged:proj.projected)}</div>
-    ${logged?'':`<div class="note mt8">${cashLabel(proj.base)} base${proj.bonus?' + '+cashLabel(proj.bonus)+' bonus':''}${state.sales.active?' + '+gbp(proj.projComm,true)+' commission '+(proj.d<7?'so far':'at this pace'):''}</div>`}</div>
-    <button class="btn sm ghost" data-act="log:income">${logged?'Edit':'Log'}</button></div>${payOutlook()}`);
-  h+=salesPreference();
-  h+=capitalPanel('overview')+SIDE+insightPanel('overview');
+  const M = state.money, mp = moneyPath(), tr = mp.trend, { items, now } = incomeSky();
+  const gap = mp.gap ? `${gbp(mp.gap, true)} short of ${gbp(mp.target, true)}.` : `At or above your ${gbp(mp.target, true)} target.`;
+  let h = roomField({
+    top: moneyPivot(),
+    read: { label: tr.months ? `Average month, last ${Math.min(3, tr.months)} logged` : 'Monthly base', value: gbp(mp.ref, true), line: `${gap}${tr.best ? ` Best was ${gbp(tr.best, true)} in ${mkLong(tr.bestMk).split(' ')[0]}.` : ''}` },
+    picture: skyline('income', items, { now, quiet: true, label: 'Take-home by month' }), axis: monthAxis(items),
+  });
+  h += '<div class="content">';
+  h += card('Pay ahead', payAhead(), { right: sectionLink('log:income', incomeFor(monthKey(Date.now())) ? 'Edit month' : 'Log month') });
+  h += card('Received', yearReceipt() + `<p class="note">${incomePathSummary()}</p>`);
 
   const ms = incomeMilestones(), nextIdx = ms.findIndex(m => !m.hit);
-  h += card('Income milestones', '<div class="milestones">' + ms.map((m, i) => '<div class="ms ' + (m.hit ? 'hit' : i === nextIdx ? 'next' : '') + '"><div class="ms-dot">' + (m.hit ? icon('check') : '') + '</div><div class="ms-amt">' + gbp(m.amount, true) + ' month</div><div class="ms-when">' + (m.hit ? mkLabel(m.mk) : i === nextIdx ? gbp(m.amount - mp.ref, true) + ' above avg' : '') + '</div></div>').join('') + '</div>');
-
-  const pms = portfolioMilestones();
-  h += card('Portfolio', '<div class="row between"><div class="mid-num">' + gbp(M.portfolio || 0, true) + '</div><button class="btn sm ghost" data-act="portfolio">Update</button></div>' +
-    '<div class="milestones mt8">' + pms.map(m => '<div class="ms ' + (m.hit ? 'hit' : '') + '"><div class="ms-dot">' + (m.hit ? icon('check') : '') + '</div><div class="ms-amt">' + gbp(m.amount, true) + '</div><div class="ms-when">' + (m.hit ? 'hit' : '') + '</div></div>').join('') + '</div>');
-  return h;
+  h += card('Income steps', `<ol class="steps-up">${ms.map((m, i) => `<li class="${m.hit ? 'hit' : i === nextIdx ? 'next' : ''}" style="--i:${i};--n:${ms.length}"><b>${shortGbp(m.amount)}</b><small>${m.hit ? m.mk.startsWith(yearNow() + '-') ? mkLabel(m.mk).slice(0, 3) : mkLabel(m.mk).replace(' 20', ' ’') : i === nextIdx ? 'Next' : ''}</small></li>`).join('')}</ol>
+    ${nextIdx >= 0 ? `<p class="note">Your best month is ${gbp(Math.max(0, ms[nextIdx].amount - tr.best), true)} away from a ${gbp(ms[nextIdx].amount, true)} month.</p>` : ''}`);
+  h += portfolioPanel();
+  if (!state.sales.active) h += salesPreference();
+  return h + '</div>';
 }
-const SOURCE_COLORS = { base: 'var(--career)', commission: 'var(--gym)', bonus: 'var(--bjj)', other: 'var(--money)', unsplit: 'var(--unsplit)' };
-function incomeSeries() { return [...INCOME_SOURCES.map(s => ({ key: s.id, label: s.label, color: SOURCE_COLORS[s.id] })), { key: 'unsplit', label: 'Total (no split)', color: SOURCE_COLORS.unsplit }]; }
+
+/* Pay already expected: base every month, the Gartner award in its pay month. */
+function payAhead(n = 4) {
+  const now = monthKey(Date.now()), proj = monthProjection();
+  const rows = Array.from({ length: n }, (_, i) => {
+    const mk = addMonthsMk(now, i), e = incomeFor(mk), bonus = bonusInPayMonth(mk);
+    const value = e ? incomeTotal(e) : i === 0 ? proj.projected : state.money.baseMonthly + (bonus?.takeHome || 0);
+    const why = e ? 'Received' : [bonus?.takeHome ? `${bonus.label} bonus ${gbp(bonus.takeHome, true)}` : 'Base', i === 0 && proj.projComm > 0 && `commission ${gbp(proj.projComm, true)}`].filter(Boolean).join(', ');
+    return { mk, value, why, bonus: !!bonus?.takeHome && !e };
+  });
+  const top = Math.max(...rows.map(r => r.value), 1);
+  return `<div class="ahead">${rows.map(r => `<div class="ahead-row ${r.bonus ? 'lift' : ''}"><span>${MONTHS[Number(r.mk.slice(5)) - 1]}</span><div class="ahead-bar"><i style="width:${Math.max(4, 100 * r.value / top)}%"></i><small>${r.why}</small></div><b>${gbp(r.value, true)}</b></div>`).join('')}</div>
+    <p class="note">Before you log it, pay is an estimate from your base and meetings so far.</p>`;
+}
+
+/* What putting money aside does to the next milestones. No growth is assumed. */
+function portfolioPath(monthly, value = state.money.portfolio || 0) {
+  const marks = state.money.milestonesPortfolio.map(m => m.amount).filter(a => a > value).sort((a, b) => a - b).slice(0, 3);
+  return marks.map(amount => ({ amount, months: monthly > 0 ? Math.ceil((amount - value) / monthly) : null }));
+}
+function portfolioDates(monthly) {
+  const marks = portfolioPath(monthly);
+  if (!marks.length) return '<p class="note">Every portfolio milestone is behind you. Add a bigger one in Settings.</p>';
+  return `<dl class="reach">${marks.map(m => `<div><dt>${gbp(m.amount, true)}</dt><dd>${m.months == null ? 'Set an amount' : m.months > 600 ? '50+ years' : mkLong(addMonthsMk(monthKey(Date.now()), m.months))}</dd></div>`).join('')}</dl>`;
+}
+function portfolioPanel() {
+  const M = state.money, monthly = M.monthlySave || 0;
+  return card('Portfolio', `<div class="row between"><div class="big-num">${gbp(M.portfolio || 0, true)}</div><button class="btn sm ghost" data-act="portfolio">Update</button></div>
+    <div class="slide-head"><span>If you put away</span><b data-save-amount>${gbp(monthly, true)}<small> a month</small></b></div>
+    <label class="slide"><span class="sr-only">Monthly amount</span><input type="range" min="0" max="${Math.max(1500, Math.ceil(monthly / 500) * 500)}" step="25" value="${monthly}" data-save></label>
+    <div data-save-dates aria-live="polite">${portfolioDates(monthly)}</div><p class="note">Contributions only, with no growth assumed. Vector remembers the amount.</p>`);
+}
+
+const SOURCE_COLORS = { base: 'var(--career)', commission: 'var(--gym)', bonus: 'var(--bjj)', other: 'var(--money)', unsplit: 'var(--text-3)' };
+function incomeSeries() { return [...INCOME_SOURCES.map(s => ({ key: s.id, label: s.label, color: SOURCE_COLORS[s.id] })), { key: 'unsplit', label: 'Not split', color: SOURCE_COLORS.unsplit }]; }
 function incomeView() {
-  const inc = incomesSorted();
-  const nowMk = monthKey(Date.now());
-  const start = inc.length ? Math.max(mkIndex(inc[0].monthKey), mkIndex(nowMk) - 11) : mkIndex(nowMk) - 5;
-  const cols = [];
-  for (let i = start; i <= mkIndex(nowMk); i++) {
-    const mk = indexToMk(i), e = incomeFor(mk);
-    const segs = !e ? [] : e.sources ? INCOME_SOURCES.map(s => ({ key: s.id, value: e.sources[s.id] || 0 })) : [{ key: 'unsplit', value: e.amount }];
-    const rows = segs.filter(s => s.value).map(s => ({ label: (incomeSeries().find(x => x.key === s.key) || {}).label, value: gbp(s.value, true), color: SOURCE_COLORS[s.key] }));
-    cols.push({ label: MONTHS[Number(mk.slice(5))-1], segs, showValue: i === mkIndex(nowMk) || i === mkIndex(nowMk) - 1, tip: tipRows(mkLabel(mk), rows.length ? rows.concat([{ label: 'Total', value: gbp(e ? incomeTotal(e) : 0, true) }]) : [{ label: 'Not logged', value: '' }]) });
-  }
-  let h = card(null,yearReceipt(),{cls:'receipt-card'}) + capitalPanel('income') + card('Income by source', stackedChart(cols, incomeSeries(), { target: state.money.target <= 1.6 * Math.max(...cols.map(c => sum(c.segs, s => s.value)), 1) ? state.money.target : null, targetLabel: gbp(state.money.target), fmt: v => '£' + compact(v), aria: 'Monthly income by source' }),
-    { right: '<button class="btn sm ghost" data-act="log:income">Log month</button>' });
+  const inc = incomesSorted(), { items, now } = incomeSky(0), last = inc.at(-1), year = yearNow(), total = receivedInYear(year);
+  let h = roomField({
+    top: moneyPivot(),
+    read: { label: `Received in ${year}`, value: total.months ? gbp(total.total, true) : 'Nothing yet', line: total.months ? `${total.months} of 12 months logged. ${last ? `Latest is ${mkLong(last.monthKey).split(' ')[0]}.` : ''}` : 'Log what reached your bank each month.' },
+    picture: skyline('income', items, { now, quiet: true, label: 'Take-home by month' }), axis: monthAxis(items),
+  });
+  h += '<div class="content">' + capitalPanel('overview');
   const withSplit = inc.filter(i => i.sources);
   if (withSplit.length) {
-    const totals = INCOME_SOURCES.map(s => ({ s, v: sum(withSplit, i => i.sources[s.id] || 0) }));
-    const all = sum(totals, x => x.v) || 1;
-    h += card('Mix', totals.filter(x => x.v).map(x => '<div class="target-row"><div class="target-top"><span><span class="pdot" style="--c:' + SOURCE_COLORS[x.s.id] + ';display:inline-block;margin-right:6px"></span>' + x.s.label + '</span><b>' + Math.round(x.v / all * 100) + '%</b></div>' + bar(x.v / all, SOURCE_COLORS[x.s.id], 'thin') + '</div>').join('') + '<div class="note small faint mt8">Across ' + plural(withSplit.length, 'month') + ' logged with a split.</div>');
+    const totals = INCOME_SOURCES.map(s => ({ s, v: sum(withSplit, i => i.sources[s.id] || 0) })).filter(x => x.v), all = sum(totals, x => x.v) || 1;
+    h += card('Where it comes from', `<div class="mix" aria-hidden="true">${totals.map(x => `<i style="--c:${SOURCE_COLORS[x.s.id]};flex:${x.v}"></i>`).join('')}</div>${totals.map(x => `<div class="mix-row"><i style="--c:${SOURCE_COLORS[x.s.id]}"></i><span>${x.s.label}</span><b>${Math.round(x.v / all * 100)}%</b><span>${gbp(x.v, true)}</span></div>`).join('')}
+      <p class="note">Across ${plural(withSplit.length, 'month')} logged with a split.</p>`);
   }
-  h+=SIDE;
-  h += card('Months', inc.slice().reverse().map(i => '<button class="list-item tap" style="width:100%;text-align:left" data-act="edit" data-kind="income" data-id="' + esc(i.id) + '">' + liIcon('money', 'income') +
-    '<div class="li-main"><div class="li-title">' + mkLabel(i.monthKey) + '</div><div class="li-sub">' + (i.sources ? INCOME_SOURCES.filter(s => i.sources[s.id]).map(s => s.label + ' ' + gbp(i.sources[s.id], true)).join(' · ') : 'No split · tap to add one') + '</div></div>' +
-    '<div class="li-side">' + gbp(incomeTotal(i), true) + '</div></button>').join('') || '<div class="empty">No months logged</div>', { cls: 'flush' });
-  return h;
+  h += card('Months', inc.slice().reverse().map(i => lineItem(`data-act="edit" data-kind="income" data-id="${esc(i.id)}"`, mkLong(i.monthKey), i.sources ? INCOME_SOURCES.filter(s => i.sources[s.id]).map(s => s.label.replace('Gartner ', '') + ' ' + gbp(i.sources[s.id], true)).join(', ') : 'Add a split', gbp(incomeTotal(i), true))).join('') || '<p class="note">Months you log will appear here.</p>',
+    { right: sectionLink('log:income', 'Log month') });
+  if (withSplit.length) h += capitalPanel('income');
+  return h + '</div>';
 }
 function salesView() {
-  const S = state.sales, closes = S.closes.slice().sort((a, b) => b.date - a.date);
-  const mk = monthKey(Date.now()), prev = addMonthsMk(mk, -1);
-  let h = '<div class="stats">' + stat('This month', usd(cashInMonth(mk)), closesInMonth(mk).length + ' closes') + stat('Last month', usd(cashInMonth(prev)), closesInMonth(prev).length + ' closes') +
-    stat('All time', usd(sum(S.closes, c => c.cash)), '≈ ' + gbp(usdToGbp(sum(S.closes, c => c.earnings))) + ' earned') + '</div>';
-  const cols = [];
-  for (let i = 11; i >= 0; i--) { const m = addMonthsMk(mk, -i), v = cashInMonth(m); cols.push({ label: MONTHS[Number(m.slice(5))-1], value: v, color: 'var(--money)', dim: i === 0, tip: tipRows(mkLabel(m), [{ label: 'Collected', value: usd(v, true) }, { label: 'Closes', value: String(closesInMonth(m).length) }]) }); }
-  h += salesPreference() + capitalPanel('sales');
-  h += card('Cash collected', columnChart(cols, { axis: true, fmt: v => '$' + compact(v), aria: 'Cash collected per month' }), { dot: 'var(--money)', right: '<button class="btn sm ghost" data-act="log:close">Log close</button>' });
-  h+=SIDE;
-  h += card('Closes', closes.length ? moreList('closes', closes, 8, c => '<button class="list-item tap" style="width:100%;text-align:left" data-act="edit" data-kind="close" data-id="' + esc(c.id) + '">' +
-    '<div class="li-main"><div class="li-title">' + usd(c.cash, true) + ' collected</div><div class="li-sub">' + cap(c.role) + ' · ' + c.rate + '% · ' + fmtDate(c.date) + '</div></div><div class="li-side">+' + usd(c.earnings, true) + '</div></button>') : '<div class="empty">No closes yet</div>', { cls: 'flush' });
+  const S = state.sales, closes = S.closes.slice().sort((a, b) => b.date - a.date), now = monthKey(Date.now());
+  const months = monthSpan(closes.length ? monthKey(closes.at(-1).date) : now);
+  const items = months.map(mk => {
+    const list = closesInMonth(mk), cash = cashInMonth(mk);
+    const line = list.length ? `${plural(list.length, 'close')}, ${usd(sum(list, c => c.earnings), true)} commission.` : 'No closes.';
+    return { mk, home: mk === now, tick: MONTHS[Number(mk.slice(5)) - 1], value: cash, name: mkLong(mk), text: usd(cash, true) + '. ' + line, read: { label: mkLong(mk), value: usd(cash, true), unit: 'collected', line } };
+  });
+  const here = closesInMonth(now), last = closes[0];
+  let h = roomField({
+    top: moneyPivot(),
+    read: { label: mkLong(now), value: usd(cashInMonth(now), true), unit: 'collected', line: here.length ? `${plural(here.length, 'close')}, ${usd(sum(here, c => c.earnings), true)} commission.` : last ? `No closes yet. The last was ${plural(daysAgo(last.date), 'day')} ago.` : 'Log your first close.' },
+    picture: skyline('sales', items, { label: 'Cash collected by month' }), axis: monthAxis(items),
+  });
+  h += '<div class="content">' + facts([['All time', usd(sum(S.closes, c => c.cash)), ''], ['Commission', gbp(usdToGbp(sum(S.closes, c => c.earnings))), ''], ['Typical deal', closes.length ? usd(capitalMedian(closes.map(c => c.cash))) : '–', '']]);
+  h += capitalPanel('sales') + insightPanel('overview');
+  h += card('Closes', closes.length ? moreList('closes', closes, 6, c => lineItem(`data-act="edit" data-kind="close" data-id="${esc(c.id)}"`, usd(c.cash, true), `${cap(c.role)}, ${c.rate}%`, '+' + usd(c.earnings, true), fmtDay(c.date))) : '<p class="note">Closes you log will appear here.</p>', { right: sectionLink('log:close', 'Log close') });
+  h += salesPreference();
+  return h + '</div>';
+}
+
+/* ======================= REVIEW ======================= */
+const REVIEW_TABS = [['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']];
+function periodStep(isNow) {
+  return `<span class="read-step"><button data-act="period" data-dir="-1" aria-label="Previous">${icon('left')}</button><button data-act="period" data-dir="1" aria-label="Next" ${isNow ? 'disabled' : ''}>${icon('right')}</button></span>`;
+}
+function renderReview() {
+  setRoom('review');
+  const el = document.getElementById('screen-review'), kind = ui.reviewKind;
+  if (kind === 'year') { el.innerHTML = yearView(); return; }
+  const anchor = ui.reviewAnchor, range = periodRange(kind, anchor), isNow = periodRange(kind, Date.now()).start === range.start;
+  const view = { week: weekSky, month: gradeSky, quarter: quarterSky }[kind](range.start);
+  const at = Math.max(0, view.items.findIndex(x => x.start === range.start));
+  const goTo = item => { ui.reviewAnchor = Math.min(item.start + DAY, Date.now()); render(); };
+  el.innerHTML = roomField({
+    top: pivot('review', kind, REVIEW_TABS), read: { ...view.items[at].read, act: periodStep(isNow) },
+    picture: skyline('review', view.items, { now: at, max: view.max, label: 'Choose a ' + kind, pick: goTo }), axis: kind === 'week' ? skyAxis(view.items, view.items.at(-1).start === weekStartTs() ? 'Now' : '') : monthAxis(view.items),
+  }) + '<div class="content">' + { week: weekReview, month: monthReview, quarter: quarterReview }[kind](range, isNow) + '</div>';
+}
+function weekSky(at) {
+  return { max: 100, items: skyWeeks(at).map(ws => {
+    const w = weekScore(ws), c = w.counts;
+    const line = [c.gym && c.gym + ' gym', c.bjj && c.bjj + ' BJJ', c.closes && plural(c.closes, 'close')].filter(Boolean).join(', ') || 'Nothing logged';
+    return { start: ws, value: w.score, hit: w.score >= 80, tick: weekTick(ws), name: weekName(ws), text: w.score + ' of 100. ' + line, read: { label: weekName(ws), value: w.score, unit: '/ 100', line: line + (ws === weekStartTs() ? ' so far.' : '.') } };
+  }) };
+}
+function gradeSky(at) {
+  const back = mkIndex(monthKey(Date.now())) - mkIndex(monthKey(at)) + 1, first = monthKey(at) < firstDataMonth() ? monthKey(at) : firstDataMonth();
+  return { max: 4, items: monthSpan(first, 0, 6, Math.max(12, back)).map(mk => {
+    const r = monthReport(mk), line = r.grades.filter(g => g.grade).map(g => `${g.name} ${g.grade}`).join(', ');
+    return { start: monthBounds(mk).start, tick: MONTHS[Number(mk.slice(5)) - 1], value: Math.max(.2, r.gpa), hit: r.gpa >= 2.5, name: mkLong(mk), text: 'Grade ' + r.overall, read: { label: mkLong(mk) + (r.isCurrent ? ' so far' : ''), value: r.overall, unit: 'overall', line: line + '.' } };
+  }) };
+}
+function quarterSky(at) {
+  const first = Math.min(quarterIndex(quarterOfMk(firstDataMonth())), quarterIndex(quarterOf(at).key)), now = quarterIndex(quarterOf().key), n = Math.max(4, now - first + 1);
+  return { max: null, items: Array.from({ length: n }, (_, i) => {
+    const key = addQuarters(quarterOf().key, i - n + 1), q = quarterBonus(key), b = quarterBounds(key), s = periodStats('quarter', b.start + DAY);
+    return { start: b.start, tick: 'Q' + key.slice(-1), value: s.gym + s.bjj, name: b.label, text: plural(s.gym + s.bjj, 'session'), read: { label: b.label + (key === quarterOf().key ? ' so far' : ''), value: s.gym + s.bjj, unit: 'sessions', line: `${q.count} of ${q.qTarget} meetings. ${s.incomeMonths ? gbp(s.income, true) + ' received.' : 'No income logged.'}` } };
+  }) };
+}
+
+/* One table: what happened, against the plan where there was one, and the
+   change since last time. */
+function compareTable(kind, anchor) {
+  const cur = periodStats(kind, anchor), prev = comparisonStats(kind, anchor), t = kind === 'week' ? targetsFor(cur.range.start) : {}, ended = cur.range.end <= Date.now();
+  const rows = [['gym', 'Gym', cur.gym, prev.gym, String, t.gym, cur.gymQ ? 'rated ' + cur.gymQ.toFixed(1) : ''], ['bjj', 'BJJ', cur.bjj, prev.bjj, String, t.bjj, cur.bjjHours ? cur.bjjHours.toFixed(1) + ' h' : '']];
+  if (kind !== 'week') rows.push(['career', 'Meetings', cur.meetings, prev.meetings, String, state.career.target * (kind === 'quarter' ? 3 : 1), '']);
+  if (state.sales.active) rows.push(['money', 'Closes', cur.closes, prev.closes, String, t.closes || 0, usd(cur.cash) + ' collected']);
+  if (kind !== 'week') rows.push(['money', 'Income', cur.incomeMonths ? cur.income : null, prev.incomeMonths && (kind !== 'quarter' || prev.incomeMonths === 3 && cur.incomeMonths === 3) ? prev.income : null, v => gbp(v), 0, cur.incomeMonths ? plural(cur.incomeMonths, 'month') : 'not logged']);
+  rows.push(['life', 'Wins', cur.wins.length, prev.wins.length, String, 0, '']);
+  return `<div class="compare">${rows.map(([room, label, v, pv, f, target, sub]) => {
+    const mark = target ? v >= target ? 'hit' : ended ? 'miss' : '' : '';
+    return `<div class="compare-row" data-room="${room}"><span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span><strong>${v == null ? '–' : f(v)}${target ? `<small>/${target}</small>` : ''}</strong><em class="${mark}">${mark === 'hit' ? icon('check') + 'Hit' : mark === 'miss' ? 'Missed' : ''}</em>${deltaHtml(v, pv, f)}</div>`;
+  }).join('')}</div><p class="note">${esc(prev.note)}</p>`;
+}
+function weekReview(range, isNow) {
+  const rv = reviewFor(range.start), done = rv?.completedAt, due = reviewDue(), streak = reviewStreak();
+  const ws = !done && isNow && due ? due.ws : range.start;
+  let h = `<section class="card cta ${done ? 'done' : ''}"><div><h2>${done ? 'Reviewed ' + fmtDay(rv.completedAt).toLowerCase() : isNow && due && due.ws !== range.start ? 'Last week needs a review' : isNow ? 'Review this week' : weekName(range.start) === 'Last week' ? 'Review last week' : 'Review ' + weekLabel(range.start)}</h2>
+    <p class="note">${done ? [rv.win && 'Win: ' + esc(rv.win), rv.lesson && 'Next time: ' + esc(rv.lesson)].filter(Boolean).join('<br>') || 'Targets are set.' : 'Three short steps: the numbers, what happened, next week’s targets.'}${streak > 1 ? ` ${streak} weeks in a row.` : ''}</p></div>
+    <button class="btn ${done ? 'line' : ''}" data-act="review" data-ws="${ws}">${done ? 'Edit' : 'Start review'}</button></section>`;
+  h += card('Against your plan', compareTable('week', ui.reviewAnchor) + (targetsFor(range.start).focus ? `<p class="board-focus mt12"><b>Focus was</b> ${esc(targetsFor(range.start).focus)}</p>` : ''));
+  h += reflectionPanel(range) + reviewExecution(range) + insightPanel('review');
+  const past = Object.entries(state.reviews).filter(([, r]) => r.completedAt).sort((a, b) => b[0].localeCompare(a[0])), hits = planHitHistory(8);
+  if (past.length) h += card('Past reviews', (hits.length ? `<p class="note">You hit ${Math.round(sum(hits, x => x.hit) / sum(hits, x => x.total) * 100)}% of the targets you set over ${plural(hits.length, 'reviewed week')}.</p>` : '') +
+    moreList('reviews', past, 3, ([k, r]) => `<button class="past" data-act="review" data-ws="${weekStartTs(isoToTs(k))}"><span class="row between"><b>${weekLabel(weekStartTs(isoToTs(k)))}</b><small>${weekScore(weekStartTs(isoToTs(k))).score} / 100</small></span>${r.win ? `<span>${esc(r.win)}</span>` : ''}${r.lesson ? `<small>${esc(r.lesson)}</small>` : ''}</button>`));
   return h;
 }
-
-/* ======================= GOALS ======================= */
-function renderReview() {
-  const el = document.getElementById('screen-review');
-  const kind = ui.reviewKind, anchor = ui.reviewAnchor;
-  const cur = periodStats(kind, anchor), prev = comparisonStats(kind,anchor);
-  const isNow = periodRange(kind, Date.now()).start === cur.range.start;
-  let h = pageHead('Review', 'Progress review') + seg('review', kind, [['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter']]);
-  h += '<div class="period-nav"><button data-act="period" data-dir="-1" aria-label="Previous">' + icon('left') + '</button><div class="pl"><b>' + esc(cur.range.label) + '</b><span>' + (isNow ? 'so far' : 'vs ' + esc(prev.range.label)) + '</span></div>' +
-    '<button data-act="period" data-dir="1" aria-label="Next" ' + (isNow ? 'disabled' : '') + '>' + icon('right') + '</button></div>';
-
-  const heading=h; h=reflectionPanel(cur.range);
-  if (kind === 'week') {
-    const due = reviewDue()?.ws===cur.range.start?reviewDue():null, rv = reviewFor(cur.range.start), streak = reviewStreak();
-    h += card(null, '<div class="next"><div class="next-icon" style="--c:var(--text)">' + icon('review') + '</div><div class="grow"><div class="next-title">' + (rv && rv.completedAt ? 'Review done' : 'Weekly review') + '</div>' +
-      '<div class="next-why">' + (rv && rv.completedAt ? 'Completed ' + fmtDay(rv.completedAt) + '. Tap to edit.' : due ? 'Due for ' + due.label + '. 3 steps: numbers, reflect, next week.' : 'Reflect and set next week’s targets.') + (streak ? ' · ' + streak + '-week streak' : '') + '</div></div>' +
-      '<button class="btn sm ' + (rv && rv.completedAt ? 'ghost' : 'brand') + '" data-act="review" data-ws="' + (due && !(rv && rv.completedAt) && isNow ? due.ws : cur.range.start) + '">' + (rv && rv.completedAt ? 'Edit' : 'Start') + '</button></div>');
-    const sc = weekScore(cur.range.start), scPrev = previousWeekScore(cur.range.start);
-    h += card('Week score', '<div class="row between"><div class="mid-num">' + sc.score + '<small>/ 100</small></div>' + deltaHtml(sc.score, scPrev.score, v => v + ' pts') + '</div>' +
-      '<div class="mt12">' + columnChart(weekScoreSeries(12,cur.range.start).map((w, i, a) => ({ label: i % 3 === 2 || i === a.length - 1 ? new Date(w.ws).getDate() + '/' + (new Date(w.ws).getMonth() + 1) : '', value: w.score, color: 'var(--accent)', dim: w.ws !== cur.range.start, showValue: w.ws === cur.range.start,
-        tip: tipRows('Week of ' + fmtDate(w.ws), Object.entries(w.parts).map(([k, v]) => ({ label: k === 'career' ? 'Gartner' : cap(k), value: Math.round(v * 100) + '%' })).concat([{ label: 'Score', value: String(w.score) }])) })), { height: 120, aria: 'Week score, last 12 weeks' }) + '</div>' +
-      '<div class="note small faint">Weights · Gym 30 · BJJ 20 · Gartner month pace 20' + (state.sales.active?' · Sales 15':'') + ' · Prior review 15. Paused targets excluded.</div>');
-    if (!isNow) {
-      const t = sc.targets;
-      const rows = [['Gym', cur.gym, t.gym], ['BJJ', cur.bjj, t.bjj]].filter(r=>r[2]>0);
-      if (state.sales.active && t.closes) rows.push(['Closes', cur.closes, t.closes]);
-      h += card('Targets vs actual', rows.map(([l, a, tg]) => '<div class="score-row"><div>' + l + '</div><div class="faint small">' + a + ' / ' + tg + '</div>' + (a >= tg ? '<span class="pill good">' + icon('check') + 'Hit</span>' : '<span class="pill bad">Missed</span>') + '</div>').join('') + (t.focus ? '<div class="note mt12"><b>Focus was:</b> ' + esc(t.focus) + '</div>' : ''));
-    }
-  }
-
-  // scorecard
-  const rowsSC = [];
-  rowsSC.push(['gym', 'Gym sessions', cur.gym, prev.gym, v => String(v), cur.gymQ ? 'avg ' + cur.gymQ.toFixed(1) + '/5' : '']);
-  rowsSC.push(['bjj', 'BJJ sessions', cur.bjj, prev.bjj, v => String(v), cur.bjjHours ? cur.bjjHours.toFixed(1) + ' h' : '']);
-  if (kind !== 'week') rowsSC.push(['career', 'Gartner meetings', cur.meetings, prev.meetings, v => String(v), 'target ' + (state.career.target * (kind === 'quarter' ? 3 : 1))]);
-  if (state.sales.active) rowsSC.push(['sales', 'Cash collected', cur.cash, prev.cash, v => usd(v), plural(cur.closes, 'close')]);
-  if (kind !== 'week') rowsSC.push(['money', 'Income logged', cur.incomeMonths ? cur.income : null, prev.incomeMonths && (kind!=="quarter"||prev.incomeMonths===3&&cur.incomeMonths===3) ? prev.income : null, v => gbp(v, true), cur.incomeMonths ? plural(cur.incomeMonths, 'month') : 'not logged']);
-  rowsSC.push(['life', 'Wins', cur.wins.length, prev.wins.length, v => String(v), cur.wins.filter(w => w.auto).length + ' automatic']);
-  h += card('Scorecard', rowsSC.map(([p, label, v, pv, f, sub]) => '<div class="score-row"><div class="row"><span class="pdot" style="--c:' + pm(p).color + '"></span><div><div style="font-weight:600">' + label + '</div><div class="faint small">' + esc(sub) + '</div></div></div>' +
-    '<div class="li-side" style="font-size:16px;color:var(--text)">' + (v == null ? '–' : f(v)) + '</div>' + deltaHtml(v, pv, f) + '</div>').join('') +
-    '<div class="note small faint mt8">' + esc(prev.note) + '</div>');
-
-  if (kind === 'month') {
-    const rep = monthReport(cur.range.mk);
-    h += card('Report card', '<div class="row between" style="margin-bottom:6px"><span class="muted">Overall</span>' + gradeBadge(rep.overall) + '</div>' + rep.grades.map(g => '<div class="score-row"><div><b>' + g.name + '</b><div class="faint small">' + esc(g.note) + '</div></div><div></div>' + gradeBadge(g.grade, true) + '</div>').join('') +
-      (rep.isCurrent ? '<div class="note small faint mt8">Month in progress: graded on pace so far.</div>' : ''));
-  }
-  if (kind === 'quarter') {
-    const qb = quarterBonus(quarterOf(cur.range.start).key);
-    h += card('Gartner', '<div class="row between"><div><div class="mid-num">' + Math.round(qb.att) + '%</div><div class="note">' + qb.count + ' / ' + qb.qTarget + ' meetings</div></div><div class="li-side"><div class="mid-num">' + cashLabel(qb.takeHome) + '</div><div class="faint small">est. net · ' + mkLabel(qb.payMonth) + '</div></div></div>', { dot: 'var(--career)' });
-    h += card('Months', cur.range.months.filter(m => mkIndex(m) <= mkIndex(monthKey(Date.now()))).map(m => { const r = monthReport(m); return '<div class="score-row"><div><b>' + mkLabel(m) + '</b><div class="faint small">' + r.grades.filter(g => g.grade).map(g => g.name + ' ' + g.grade).join(' · ') + '</div></div><div></div>' + gradeBadge(r.overall, true) + '</div>'; }).join(''));
-  }
-
-  if (cur.muscles.some(m => m.n) && kind !== 'week') h += card('Muscle groups', '<div class="chips">' + cur.muscles.map(m => '<span class="chip ' + (m.n ? 'on' : '') + '" style="--c:var(--gym)">' + cap(m.m) + ' · ' + m.n + '</span>').join('') + '</div>');
-
-  // calendar
-  const scorePanel=h;
-  h=reviewExecution(cur.range)+insightPanel('review');
-  h += trainingCalendar('review',Math.min(cur.range.end-1, Date.now()));
-  const insights=h;
-  h=scorePanel;
-  if (kind === 'week') {
-    const hits = planHitHistory(8);
-    if (hits.length) h += card('Target hit rate', '<div class="mid-num">' + Math.round(sum(hits, x => x.hit) / sum(hits, x => x.total) * 100) + '%</div><div class="note">of targets hit across ' + plural(hits.length, 'reviewed week') + '</div>');
-    const past = Object.entries(state.reviews).filter(([, r]) => r.completedAt).sort((a, b) => b[0].localeCompare(a[0]));
-    h += card('Past reviews', past.length ? moreList('reviews', past, 4, ([k, r]) => '<div class="review-entry"><div class="row between"><button class="card-link" data-act="review" data-ws="' + weekStartTs(isoToTs(k)) + '">Week of ' + fmtDate(isoToTs(k)) + icon('pencil') + '</button>' + (r.rating ? '<span class="pill">' + r.rating + '/5</span>' : '') + '</div><dl>' +
-      (r.win ? '<dt>Win</dt><dd>' + esc(r.win) + '</dd>' : '') + (r.lesson ? '<dt>Lesson</dt><dd>' + esc(r.lesson) + '</dd>' : '') + (r.next && r.next.focus ? '<dt>Focus</dt><dd>' + esc(r.next.focus) + '</dd>' : '') +
-      (r.next ? '<dt>Targets</dt><dd>Gym ' + r.next.gym + ' · BJJ ' + r.next.bjj + (state.sales.active && r.next.closes ? ' · closes ' + r.next.closes : '') + '</dd>' : '') + '</dl></div>') : '<div class="empty">Your reviews will collect here</div>', { cls: 'flush' });
-  } else if (kind === 'month') {
-    const reps = monthReports();
-    h += card('All report cards', moreList('reports', reps, 6, r => '<button class="list-item tap" style="width:100%;text-align:left" data-act="goto-month" data-mk="' + r.mk + '"><div class="li-main"><div class="li-title">' + mkLabel(r.mk) + (r.isCurrent ? ' <span class="faint small">so far</span>' : '') + '</div><div class="li-sub">' + r.grades.filter(g => g.grade).map(g => g.name + ' ' + g.grade).join(' · ') + '</div></div>' + gradeBadge(r.overall, true) + '</button>'), { cls: 'flush' });
-  }
-  el.innerHTML=heading+splitPanels(h+SIDE+insights);
+function monthReview(range) {
+  const rep = monthReport(range.mk);
+  let h = card('Report card', `<div class="grades">${rep.grades.map(g => `<div data-room="${g.pillar === 'sales' ? 'money' : g.pillar}"><b class="g${g.grade || 'none'}">${g.grade || '–'}</b><span>${g.name}</span><small>${esc(g.note)}</small></div>`).join('')}</div>${rep.isCurrent ? '<p class="note">Graded on pace so far.</p>' : ''}`);
+  h += card('Compared', compareTable('month', ui.reviewAnchor));
+  const cur = periodStats('month', ui.reviewAnchor);
+  if (cur.muscles.some(m => m.n)) h += card('Muscle groups', `<div class="tally">${cur.muscles.map(m => `<div class="${m.n ? '' : 'none'}"><b>${m.n}</b><span>${cap(m.m)}</span></div>`).join('')}</div>`, { room: 'gym' });
+  if (cur.wins.length) h += card('Wins', cur.wins.slice(0, 6).map(winRow).join(''), { room: 'life' });
+  h += reflectionPanel(range) + reviewExecution(range) + insightPanel('review');
+  return h;
 }
-
+function quarterReview(range) {
+  const q = quarterBonus(quarterOf(range.start).key), months = range.months.filter(m => mkIndex(m) <= mkIndex(monthKey(Date.now())));
+  let h = card('Gartner', `<div class="row between"><div class="big-num">${Math.round(q.att)}<small>% of target</small></div><div class="line-side">${cashLabel(q.takeHome)}<small>est. in ${mkLabel(q.payMonth)}</small></div></div>`, { room: 'career' });
+  h += card('Compared', compareTable('quarter', ui.reviewAnchor));
+  h += card('Month by month', months.map(m => { const r = monthReport(m); return lineItem(`data-act="goto-month" data-mk="${m}"`, mkLong(m).split(' ')[0], r.grades.filter(g => g.grade).map(g => g.name + ' ' + g.grade).join(', '), gradeBadge(r.overall)); }).join(''));
+  const cur = periodStats('quarter', ui.reviewAnchor);
+  if (cur.wins.length) h += card('Wins', moreList('qwins', cur.wins, 5, winRow), { room: 'life' });
+  return h;
+}
+function yearView() {
+  const years = yearsLogged(), year = years.includes(ui.reviewYear) ? ui.reviewYear : recapSeason()?.year ?? years[0], s = yearStats(year), next = yearNow() + 1;
+  const nav = `<span class="read-step"><button data-act="review-year" data-year="${year - 1}" aria-label="Previous year" ${years.includes(year - 1) ? '' : 'disabled'}>${icon('left')}</button><button data-act="review-year" data-year="${year + 1}" aria-label="Next year" ${years.includes(year + 1) ? '' : 'disabled'}>${icon('right')}</button></span>`;
+  const weeks = yearWeekSky(year, (a, b) => [...gymIn(a, b), ...bjjIn(a, b)]);
+  const start = weekStartTs(yearBounds(year).start);
+  const items = weeks.map((v, i) => { const ws = addWeeks(start, i); return { start: ws, value: v, tick: weekTick(ws), name: weekLabel(ws), text: plural(v, 'session'), read: { label: weekLabel(ws), value: v, unit: v === 1 ? 'session' : 'sessions', line: ws > Date.now() ? 'Still to come.' : `Week score ${weekScore(ws).score}.` } }; });
+  let h = roomField({ top: pivot('review', 'year', REVIEW_TABS), read: { label: year === yearNow() ? year + ' so far' : String(year), value: s.gym + s.bjj, unit: 'sessions', line: `Trained on ${s.days} days across ${plural(s.weeks, 'week')}.`, act: nav },
+    picture: skyline('year', items, { quiet: true, label: 'Training by week' }), axis: skyAxis(items, '') });
+  h += `<div class="content"><button class="btn block play" data-act="story" data-year="${year}">${icon('play')}Play your ${year}</button>`;
+  h += card(planFor(year) ? 'Against your targets' : 'Totals', yearTiles(year), { right: sectionLink('plan', planFor(year) ? 'Edit' : 'Set targets', `data-year="${year}"`) });
+  if (recapSeason() || planFor(next)) h += card(String(next), planFor(next) ? `<div class="plan-chips">${Object.entries(YEAR_KEYS).filter(([k]) => planFor(next)[k]).map(([k, m]) => `<div data-room="${m.room}"><b>${m.money ? gbp(planFor(next)[k]) : planFor(next)[k]}</b><span>${m.money ? 'Pay' : m.short}</span></div>`).join('')}</div>` : `<p class="note">Give next year four numbers now. Vector tracks the pace from 1 January.</p>`, { right: sectionLink('plan', planFor(next) ? 'Edit' : 'Set targets', `data-year="${next}"`) });
+  const high = [s.best && ['Best week', weekLabel(s.best.ws), s.best.score + ' / 100', `data-act="review-week" data-ws="${s.best.ws}"`], s.gymMonth && ['Biggest gym month', mkLong(s.gymMonth[0]), plural(s.gymMonth[1], 'session'), `data-act="goto-month" data-mk="${s.gymMonth[0]}"`],
+    s.bestMeetings?.n && ['Most meetings', mkLong(s.bestMeetings.mk), s.bestMeetings.n, `data-act="goto-month" data-mk="${s.bestMeetings.mk}"`], s.bestIncome && ['Best pay', mkLong(s.bestIncome.mk), gbp(s.bestIncome.amount, true), `data-act="goto-month" data-mk="${s.bestIncome.mk}"`],
+    s.weekday && ['Usual training day', WEEKDAYS[s.weekday[0]], plural(s.weekday[1], 'session'), 'data-act="calendar"'], s.streak > 1 && ['Longest run', 'Weeks in a row with training', s.streak, 'data-act="calendar"']].filter(Boolean);
+  if (high.length) h += card('High points', high.map(([a, b, c, attrs]) => lineItem(attrs, a, b, c)).join(''));
+  h += card('Report cards', monthReports().filter(r => r.mk.startsWith(year + '-')).map(r => lineItem(`data-act="goto-month" data-mk="${r.mk}"`, mkLong(r.mk).split(' ')[0] + (r.isCurrent ? ' so far' : ''), r.grades.filter(g => g.grade).map(g => g.name + ' ' + g.grade).join(', '), gradeBadge(r.overall))).join(''));
+  return h + '</div>';
+}
 function reviewExecution(range) {
-  const start=tsToDateInput(range.start), end=tsToDateInput(Math.min(range.end-1,Date.now()));
-  const checks=Object.entries(state.checkins).filter(([d])=>d>=start&&d<=end).sort((a,b)=>b[0].localeCompare(a[0]));
-  if(!checks.length)return '';
-  const mean=k=>{
-    const xs=checks.map(([,c])=>c[k]).filter(x=>x!=null);
-    return xs.length?(sum(xs)/xs.length).toFixed(1)+(k==='energy'?'/5':' h')+' · '+plural(xs.length,'day'):'—';
-  };
-  const history=checks.length?`<div class="row between mt12">Average sleep <b>${mean('sleep')}</b></div>
-    <div class="row between mt8">Average energy <b>${mean('energy')}</b></div>
-    <details class="more"><summary>Daily check-ins</summary>${checks.map(([day,c])=>`<button class="menu-line" data-act="checkin" data-date="${day}"><span>${fmtDate(dateInputToTs(day))}<small>${esc(checkSummary(c))}</small></span>${icon('pencil')}</button>`).join('')}</details>`:'';
-  return card('Check-ins',history,{right:sectionLink('checkin','Today')});
+  const start = tsToDateInput(range.start), end = tsToDateInput(Math.min(range.end - 1, Date.now()));
+  const checks = Object.entries(state.checkins).filter(([d]) => d >= start && d <= end).sort((a, b) => b[0].localeCompare(a[0]));
+  if (!checks.length) return '';
+  const mean = k => { const xs = checks.map(([, c]) => c[k]).filter(x => x != null); return xs.length ? (sum(xs) / xs.length).toFixed(1) : '–'; };
+  return card('Sleep and energy', facts([['Average sleep', mean('sleep'), 'h'], ['Average energy', mean('energy'), '/5'], ['Check-ins', checks.length, '']]) +
+    `<details class="more"><summary>Every check-in</summary>${checks.map(([day, c]) => lineItem(`data-act="checkin" data-date="${day}"`, fmtDate(dateInputToTs(day)), esc(checkSummary(c)))).join('')}</details>`, { room: 'rest' });
 }

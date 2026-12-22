@@ -168,15 +168,12 @@ function reflectionPanel(range) {
   const insight = refPeriod(range);
   const x = refActive(), r = x ? refExperiment(x) : null;
   const link = (act,label,attr='')=>`<button class="card-link" data-act="${act}" ${attr}>${esc(label)} ${icon('arrow-right')}</button>`;
-  return card(null, `<div class="ref-period">
-    <div class="ref-panel-title"><span>Period insight</span>${link('debrief','Daily recap')}</div>
-    <h2>${esc(insight.title)}</h2>
-    <p class="note">${esc(insight.detail)}</p>
-    ${['experiment','debrief'].includes(insight.action) ? '' : link(insight.action,insight.label,insight.ws ? `data-ws="${insight.ws}"` : '')}
-    <div class="ref-test">
-    <div class="ref-panel-title"><span>${x?'Active experiment':'Sleep experiment'}</span>${link('experiment',x?(r.ready?'See results':'View'):state.experiments?.length?'Explore':'Start')}</div>
-    ${x?refMeter(x,r):'<p class="note">Try one evening habit for a week and compare your energy using daily check-ins.</p>'}</div>
-    </div>`, {cls:'ref-summary'});
+  const test = `<div class="row between"><h3>${x?'Sleep experiment, '+r.elapsed+' of '+x.nights+' nights':'Test your sleep'}</h3>${link('experiment',x?(r.ready?'See results':'Open'):state.experiments?.length?'Past tests':'Start')}</div>
+    ${x?refMeter(x,r):'<p class="note">Change one evening habit for a week. Vector compares your energy with the same weekdays before.</p>'}`;
+  // A count of days is not worth a heading. Only show a finding you can act on.
+  const finding = insight.action === 'debrief' ? '' : `<div class="ref-period"><h3>${esc(insight.title)}</h3><p class="note">${esc(insight.detail)}</p>
+    ${insight.action === 'experiment' ? '' : link(insight.action,insight.label,insight.ws ? `data-ws="${insight.ws}"` : '')}</div>`;
+  return card(finding ? 'Worth noticing' : 'Sleep', finding + `<div class="${finding ? 'ref-test' : ''}">${test}</div>`, {cls:'ref-summary',right:sectionLink('debrief','Daily recap')});
 }
 function refExperimentSetup() {
   const d = draft;

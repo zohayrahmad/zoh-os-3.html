@@ -5,7 +5,7 @@ let initialForm = null;
 // Dismissal and changing periods can discard work. Moving to another step
 // of the same review does not change its contents.
 function formSnapshot(d) {
-  if (!d || !['experimentSetup','goal','reading','checkin','review','income','gym','bjj',
+  if (!d || !['experimentSetup','plan','connect','goal','reading','checkin','review','income','gym','bjj',
     'portfolio','inst','win','pb','close','injury','legacy'].includes(d.kind)) return null;
   return JSON.stringify(d, (key, value) => key === 'step' ? undefined : value);
 }
@@ -205,16 +205,14 @@ const LOG_TYPES = [
 ];
 const SHEETS = {
   menu() {
-    const tpls = gymTemplates();
+    const tpls = gymTemplates().slice(0, 3);
     const types = LOG_TYPES.filter(t => t[0] !== 'close' || state.sales.active);
     return sheetHead('Quick log') +
-      '<div class="flabel mt8">One tap</div><div class="quick-row">' +
-      '<button class="chip tpl" data-act="quick-meeting"><span class="pdot" style="--c:var(--career)"></span>+1 meeting</button>' +
-      tpls.map((m, i) => `<button class="chip tpl" style="--c:var(--gym)" data-act="quick-gym" data-i="${i}"><span class="pdot" style="--c:var(--gym)"></span>${esc(m.map(cap).join(' + '))}</button>`).join('') +
-      '</div><div class="log-grid">' + types.map(([k, label, p, ic]) => `<button class="log-tile" data-act="log:${k}">${liIcon(p, ic)}${label}</button>`).join('') + '</div>' +
-      `<div class="grid2 mt16"><button class="btn line" data-act="checkin">${icon('sun')}Check in</button>
-      <button class="btn line" data-act="debrief">${icon('activity')}Daily recap</button></div>
-      <button class="btn block line mt8" data-act="review">${icon('review')}Weekly review</button>`;
+      `<div class="query say">${icon('mic')}<input id="say" type="text" enterkeyhint="go" autocomplete="off" aria-label="Say or type an entry" placeholder="Say or type “legs, 4 out of 5”"></div><div id="say-result" aria-live="polite"></div>` +
+      `<div class="one-tap">${tpls.map((m, i) => `<button data-act="quick-gym" data-i="${i}" data-room="gym">${esc(m.map(cap).join(' + '))}<span>${icon('plus')}</span></button>`).join('')}
+        <button data-act="quick-meeting" data-room="career">1 meeting<span>${icon('plus')}</span></button></div>` +
+      '<div class="log-grid">' + types.map(([k, label, p, ic]) => `<button class="log-tile" data-act="log:${k}">${liIcon(p, ic)}${label}</button>`).join('') + '</div>' +
+      menuRows([['checkin', 'sun', 'Check in', state.checkins[todayIso()] ? 'Logged today. Tap to edit.' : 'Sleep and energy'], ['review', 'review', 'Weekly review']]);
   },
   gym() {
     const d = draft, tpls = gymTemplates();
@@ -591,7 +589,7 @@ function settingsSheet() {
   }
   return sheetHead('Settings') +
     setGroup('Personal', [
-      setRow('First name', 'settings.name', prefs.name, { hint: 'Used in your daily greeting' }),
+      setRow('First name', 'settings.name', prefs.name, { hint: 'Shown on your profile and recap' }),
       setRow('Theme', 'settings.theme', prefs.theme, { select: [['dark', 'Dark'], ['light', 'Light'], ['auto', 'System']] }),
     ]) +
     setGroup('Data & backups', data) +
@@ -633,7 +631,7 @@ function settingsSheet() {
       setRow('Portfolio milestones', 'money.milestonesPortfolio', M.milestonesPortfolio.map(m => m.amount).join(', '), { kind: 'list', hint: 'Pounds, separated by commas' }),
     ], true) +
     setGroup('Reset', ['<button class="btn block danger" data-act="reset">Reset all data</button>'], true) +
-    '<div class="note small faint mt12">Zoh Vector · Changes save on this device.</div>';
+    '<p class="note">Changes save on this device.</p>';
 }
 function applySetting(path, raw) {
   let v = String(raw).trim();

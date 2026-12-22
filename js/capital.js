@@ -220,7 +220,7 @@ function capitalContent(section, value) {
 function capitalPanel(section) {
   let title, controls = '', value, action = '', label;
   if (section === 'overview') {
-    title = 'Income consistency';
+    title = 'A typical month';
     value = 'all';
     controls = capitalChoices([['all','All income'],['regular','Without bonus']], value, 'Income sources');
   } else if (section === 'income') {
@@ -230,13 +230,13 @@ function capitalPanel(section) {
     controls = capitalChoices([['0','Same month'],['1','Paid next month']], value, 'Commission paid');
   } else if (section === 'sales') {
     if (!state.sales.active) return '';
-    title = 'Next income step';
+    title = 'To the next step';
     value = state.sales.role;
     controls = capitalChoices([['setter','Setter'],['closer','Closer']], value, 'Commission role');
     label = 'Log close';
     action = 'capital-sale';
   } else if (section === 'gartner') {
-    title = 'Quarter pace';
+    title = 'Pace to the next step';
   } else return '';
   const right = action ? `<button class="cp-log" data-act="${action}">${icon('plus')}${label}</button>` : '';
   return card(title, `<div data-capital="${section}">${controls}

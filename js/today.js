@@ -22,7 +22,7 @@ function recentLogs() {
     meetings.set(day,item);
   }
   for(const {date,n} of meetings.values())activity.push({date,area:'career',title:plural(n,'Gartner meeting'),sub:mkLabel(monthKey(date))+' total · '+meetingsInMonth(monthKey(date)),kind:'meeting'});
-  for(const [date,c] of Object.entries(state.checkins))activity.push({date:dateInputToTs(date),area:'life',title:'Daily check-in',sub:checkSummary(c),kind:'checkin'});
+  for(const [date,c] of Object.entries(state.checkins))activity.push({date:dateInputToTs(date),area:'rest',title:'Check-in',sub:checkSummary(c),kind:'checkin'});
   return activity.sort((a,b)=>b.date-a.date);
 }
 function activityRow(a){
@@ -33,7 +33,7 @@ function activityRow(a){
 }
 function historyCard() {
   const logs=recentLogs();
-  return card('Recent activity',logs.length?logs.slice(0,4).map(activityRow).join(''):'<div class="empty">Your logs will appear here.</div>',{cls:'activity',right:logs.length?sectionLink('activity','View all'):''});
+  return logs.length?card('Lately',logs.slice(0,4).map(activityRow).join(''),{cls:'activity',right:sectionLink('activity','All')}):'';
 }
 function checkSummary(c) {
   return [c.sleep!=null?c.sleep+'h sleep':'',c.energy?'Energy '+c.energy+'/5':'',c.note].filter(Boolean).join(' · ');
@@ -60,43 +60,62 @@ function saveCheckin(){
   if(commit('Check-in saved',()=>{state.checkins[d.date]={sleep,energy:d.energy,note:d.note.trim()};}))closeSheet();
 }
 
-function sectionLink(act,label){
-  return `<button class="card-link" data-act="${act}">${esc(label)}${icon('arrow-up-right')}</button>`;
+
+
+/* ---------- the call ----------
+   Today opens on one suggestion, in the colour of the area it belongs to.
+   Swiping moves through the rest and the room changes with it. */
+let briefIndex=0, briefItems=[], callSleep=null;
+function callRoom(a){
+  const act=String(a.action||'');
+  if(act.includes(':bjj')||(act==='pace-detail'&&a.id==='bjj'))return 'bjj';
+  if(act.includes('gartner')||act.includes('meeting'))return 'career';
+  return {training:'gym',money:'money',goals:'life',review:'review',recovery:'rest'}[a.category]||'review';
 }
-function homeHeading(){
-  const d=new Date(),hour=d.getHours(),check=state.checkins[todayIso()];
-  return `<div class="welcome"><div><div class="dateline">${d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</div>
-    <h1><span class="full-greeting">Good </span>${hour<12?'morning':hour<18?'afternoon':'evening'}, ${esc(userName().split(/\s+/)[0])}<span>.</span></h1></div>
-    <div class="home-tools"><button class="daily-btn" data-act="checkin">${icon(check?'circle-check':'heart-pulse')}${check?'Checked in':'Check in'}</button>
-    <button class="quick-add desktop" aria-label="Quick log" data-act="log-menu">${icon('plus')}Quick log</button></div></div>`;
+function callControls(a){
+  if(a.key==='checkin'){
+    const step=(d,ic,label)=>`<button data-act="call-sleep" data-d="${d}" aria-label="${label}">${icon(ic)}</button>`;
+    return `<div class="call-check"><div class="call-step">${step(-1,'minus','Less sleep')}<output aria-live="polite">${callSleep}<small> h</small></output>${step(1,'plus','More sleep')}</div>
+      <div class="call-scale" role="group" aria-label="Energy today">${[1,2,3,4,5].map(n=>`<button data-act="call-energy" data-v="${n}" aria-label="Energy ${n} of 5">${n}</button>`).join('')}</div>
+      <p class="call-hint"><span>Low energy</span><span>High. Tap to save.</span></p></div>`;
+  }
+  if(a.action==='lab-rate'){
+    return `<div class="call-check"><div class="call-scale" role="group" aria-label="Rate today’s session">${[1,2,3,4,5].map(n=>`<button data-act="call-rate" data-v="${n}" aria-label="${n} of 5">${n}</button>`).join('')}</div>
+      <p class="call-hint"><span>Rough</span><span>Best. Tap to save.</span></p></div>`;
+  }
+  return '';
 }
-let briefIndex=0, briefItems=[];
-function briefHTML(){
-  const count=briefItems.length, a=briefItems[briefIndex%count], welcome=a.key==='welcome';
-  return `<div class="brief-top"><button data-act="brief-prefs" aria-label="Personalise daily brief">${icon('focus')}<span>Daily brief</span>${icon('settings-2')}</button>
-    ${count>1?`<div class="brief-nav"><button aria-label="Previous suggestion" data-act="brief-move" data-dir="-1">${icon('left')}</button><span>${briefIndex+1} / ${count}</span><button aria-label="Next suggestion" data-act="brief-move" data-dir="1">${icon('right')}</button></div>`:''}</div>
-    <div class="brief-content" aria-live="polite"><div class="kicker">${icon(a.glyph)} ${esc(a.topic)}</div>
-    <h2>${esc(a.title)}</h2><p>${esc(a.detail)}</p></div>
-    <div class="brief-actions"><button class="ink-btn" data-act="${esc(a.action)}" data-id="${esc(a.id)}">${esc(a.label)}${icon('arrow-right')}</button>
-    ${welcome?'':`<button class="why" data-act="brief-why">Why this?${icon('circle-help')}</button>`}</div>`;
+function callHTML(){
+  const count=briefItems.length, a=briefItems[briefIndex%count];
+  const inline=callControls(a), later=!a.persistent&&!['welcome','recap'].includes(a.key);
+  return `<div class="call-body" aria-live="polite"><div class="read-label">${esc(a.topic)}</div>
+    <h1>${esc(a.title)}</h1><p>${esc(a.detail)}</p></div>
+    ${inline||`<button class="call-go" data-act="${esc(a.action)}" data-id="${esc(a.id)}">${esc(a.label)}${icon('arrow-right')}</button>`}
+    <div class="call-foot">${later?'<button data-act="brief-skip">Not today</button>':''}${a.key==='welcome'?'':'<button data-act="brief-why">Why this?</button>'}
+    ${count>1?`<span class="call-nav"><button aria-label="Previous suggestion" data-act="brief-move" data-dir="-1">${icon('left')}</button><span aria-label="Suggestion ${briefIndex+1} of ${count}">${briefItems.map((_,i)=>`<i class="${i===briefIndex?'on':''}"></i>`).join('')}</span><button aria-label="Next suggestion" data-act="brief-move" data-dir="1">${icon('right')}</button></span>`:''}</div>`;
+}
+function showCall(){
+  const a=briefItems[briefIndex%briefItems.length];
+  setRoom(callRoom(a));
+  const el=document.getElementById('call');
+  if(el)el.innerHTML=callHTML();
 }
 function briefPrefs(){
   const pref=state.settings.brief||{mode:'auto'};
-  return sheetHead('Daily brief')+'<p class="note">Choose which suggestions get more weight. Active injuries and low energy take priority.</p>'+
+  return sheetHead('What Today puts first')+'<p class="note">Active injuries and low energy always come first.</p>'+
     Object.entries(BRIEF_MODES).map(([key,name])=>`<button class="menu-line" data-act="brief-mode" data-id="${key}"><span>${name}</span>${icon(key===pref.mode?'circle-check':'circle')}</button>`).join('')+
-    (pref.hold===todayIso()&&pref.skipped?.length?'<button class="btn line block mt16" data-act="brief-reset">Show deferred suggestions</button>':'');
+    (pref.hold===todayIso()&&pref.skipped?.length?'<button class="btn line block mt16" data-act="brief-reset">Bring back what I skipped today</button>':'');
 }
 function briefWhy(){
   const a=briefItems[briefIndex];
   return sheetHead('Why this?')+`<h3>${esc(a.title)}</h3><p class="note mt8">${esc(a.why)}</p>
-     <p class="note mt12">The brief updates when you log something. Your current preference is <b>${BRIEF_MODES[state.settings.brief?.mode||'auto']}</b>.</p>
-     <button class="btn block mt16" data-act="brief-prefs">Personalise brief</button>
-     ${a.persistent||a.key==='recap'?'':'<button class="btn ghost block mt8" data-act="brief-skip">Hide until tomorrow</button>'}`;
+     <p class="note mt8">Suggestions update as you log. Priority: <b>${BRIEF_MODES[state.settings.brief?.mode||'auto']}</b>.</p>
+     <button class="btn line block mt16" data-act="brief-prefs">Change what comes first</button>`;
 }
 function setBrief(change){
   const prev=state.settings.brief||{mode:'auto'};
   briefIndex=0;
-  if(commit('Brief updated',()=>state.settings.brief={...prev,...change}))closeSheet();
+  if(commit('Today updated',()=>state.settings.brief={...prev,...change}))closeSheet();
 }
 function paceReport(key){
   const r=weekRunway().find(r=>r.key===key);
@@ -112,29 +131,61 @@ function paceReport(key){
     <p class="mt16">${text}</p><p class="note mt12">Only full days after today count towards this estimate. Unlogged days count as zero from the first week on record. This describes past behaviour, not what you should fit in.</p>
     <button class="btn block mt16" data-act="${key==='closes'?'goto:money:sales':'goto:train:'+key}">See ${r.name.toLowerCase()} ${icon('arrow-right')}</button>`;
 }
-function tinyBars(past,value){
-  const max=Math.max(1,...past,value);
-  return `<span class="tiny-bars" aria-hidden="true">${[...past,value].map(n=>`<i style="height:${Math.max(6,100*(n||0)/max)}%"></i>`).join('')}</span>`;
+
+/* ---------- the week board ----------
+   One grid shows the week and logs it. A filled square opens its record.
+   An empty one opens the right form with that date already set. */
+function boardDays(){
+  const ws=weekStartTs(), today=todayIso();
+  return Array.from({length:7},(_,i)=>{
+    const start=localMidnight(ws,i), key=dayKey(start);
+    return {key,start,end:localMidnight(ws,i+1),today:key===today,future:key>today,name:new Date(start).toLocaleDateString('en-GB',{weekday:'long'})};
+  });
 }
-function liveTargets(){
-  const mk=monthKey(Date.now()), g=gartnerNow();
-  const rows=weekRunway();
-  rows.splice(2,0,{key:'meetings',name:'Gartner meetings',pillar:'career',goal:g.target,actual:g.monthCount,
-    past:Array.from({length:8},(_,i)=>meetingsInMonth(addMonthsMk(mk,i-8)))});
-  return card('Target pace',rows.map(r=>{
-    const gap=r.goal-r.actual, monthly=r.key==='meetings';
-    const status=!r.goal?'Paused':gap<=0?'Reached':gap+' to go';
-    return `<button class="pace-row" style="--c:var(--${r.pillar})" data-act="${monthly?'goto:money:gartner':'pace-detail'}" data-id="${r.key}">
-      <span class="v-icon">${icon(pm(r.pillar).icon)}</span>
-      <span class="row-name">${r.name}<small>${monthly?'This month':'This week'}</small></span>
-      ${tinyBars(r.past,r.actual)}<strong>${r.actual} <small>/ ${r.goal||'–'}</small></strong>
-      <span class="pace-state ${r.goal&&gap<=0?'hit':''}">${status}</span>${icon('right')}</button>`;
-  }).join(''),{cls:'pace-card',right:sectionLink('current-review','Review')});
+function boardRow(kind,label,days,goal){
+  const items=kind==='gym'?state.gym.sessions:bjjSessionsAll();
+  let n=0;
+  const cells=days.map(d=>{
+    const found=inRange(items,d.start,d.end), word=kind==='gym'?'gym':'BJJ';
+    n+=found.length;
+    if(found.length){
+      const own=found.filter(s=>s.source!=='matlog'), rating=own.length===1&&own[0].quality;
+      const text=found.length>1?'×'+found.length:rating||icon('check');
+      const go=found.length===1&&own.length?`data-act="edit" data-kind="${kind}" data-id="${esc(own[0].id)}"`:`data-act="calendar" data-day="${d.key}"`;
+      return `<button class="cell done" ${go} aria-label="${d.name}: ${found.length} ${word}${rating?', rated '+rating:''}. Open">${text}</button>`;
+    }
+    if(d.future)return `<span class="cell" aria-hidden="true"></span>`;
+    return `<button class="cell ${d.today?'now':'open'}" data-act="board-log" data-kind="${kind}" data-day="${d.key}" aria-label="Log ${word} on ${d.name}">${d.today?icon('plus'):''}</button>`;
+  }).join('');
+  return `<div class="board-row" data-room="${kind}"><button class="board-name" data-act="goto:train:${kind}">${label}</button>${cells}
+    <button class="board-count ${goal&&n>=goal?'met':''}" data-act="pace-detail" data-id="${kind}" aria-label="${n} of ${goal||'no target'} this week. See pace"><b>${n}</b>${goal?'/'+goal:''}</button></div>`;
 }
-function quickStrip(){
-  const rows=[['log:gym','gym','Gym'],['log:bjj','bjj','BJJ'],['quick-meeting','career','+1 meeting'],
-    ...(state.sales.active?[['log:close','sales','Close']]:[]),['log:income','money','Income']];
-  return `<div class="fast-strip">${rows.map(([act,p,title])=>`<button data-act="${act}" style="--c:var(--${p})">${icon(pm(p).icon)}<span>${title}</span></button>`).join('')}</div>`;
+function pipRow({room,label,go,n,goal,act,name}){
+  const shown=Math.max(goal,Math.min(n,14));
+  const pips=Array.from({length:shown},(_,i)=>i<n?'<i class="on"></i>':i===n?'':'<i></i>');
+  const add=`<button data-act="${act}" aria-label="${name}">${icon('plus')}</button>`;
+  if(n<shown)pips[n]=add; else pips.push(add);
+  return `<div class="board-row pips" data-room="${room}"><button class="board-name" data-act="${go}">${label}</button><div class="pip-line" style="--n:${pips.length}">${pips.join('')}</div>
+    <span class="board-count ${goal&&n>=goal?'met':''}"><b>${n}</b>${goal?'/'+goal:''}</span></div>`;
+}
+function weekBoard(){
+  const days=boardDays(), ws=weekStartTs(), t=targetsFor(ws), g=gartnerNow(), w=weekScore(ws);
+  const sleepy=days.some(d=>state.checkins[d.key]?.sleep!=null)||Object.keys(state.checkins).some(d=>d>=dayKey(localMidnight(Date.now(),-30)));
+  const sleep=sleepy?`<div class="board-row" data-room="rest"><button class="board-name" data-act="debrief">Sleep</button>${days.map(d=>{
+    const c=state.checkins[d.key];
+    if(c)return `<button class="cell soft" data-act="checkin" data-date="${d.key}" aria-label="${d.name}: ${esc(checkSummary({...c,note:''}))}. Edit check-in">${c.sleep!=null?+c.sleep.toFixed(1):icon('check')}</button>`;
+    return d.future?'<span class="cell" aria-hidden="true"></span>':`<button class="cell ${d.today?'now':'open'}" data-act="checkin" data-date="${d.key}" aria-label="Check in for ${d.name}">${d.today?icon('plus'):''}</button>`;
+  }).join('')}<span class="board-count">${(()=>{const xs=days.map(d=>state.checkins[d.key]?.sleep).filter(Number.isFinite);return xs.length?'<b>'+(sum(xs)/xs.length).toFixed(1)+'</b>h':'';})()}</span></div>`:'';
+  const focus=t.focus?`<p class="board-focus"><b>Focus</b> ${esc(t.focus)}</p>`:'';
+  return card('This week',`${focus}<div class="board"><div class="board-row head" aria-hidden="true"><span></span>${days.map(d=>`<span class="${d.today?'today':''}">${d.name[0]}</span>`).join('')}<span></span></div>
+    ${boardRow('gym','Gym',days,t.gym)}${boardRow('bjj','BJJ',days,t.bjj)}${sleep}
+    ${pipRow({room:'career',label:'Meetings<small>'+MONTHS[new Date().getMonth()]+'</small>',go:'goto:money:gartner',n:g.monthCount,goal:g.target,act:'quick-meeting',name:'Add one meeting this month'})}
+    ${state.sales.active?pipRow({room:'money',label:'Closes',go:'goto:money:sales',n:w.counts.closes,goal:t.closes??1,act:'log:close',name:'Log a close'}):''}</div>`,
+    {cls:'board-card',right:`<button class="card-link" data-act="score-info">${w.score}<small> / 100</small>${icon('right')}</button>`});
+}
+function yearCard(){
+  const year=yearNow(), pace=planFor(year);
+  return card(String(year),yearTiles(year),{right:pace||recapSeason()?sectionLink('goto-year','Year'):sectionLink('plan','Set targets',`data-year="${year}"`)});
 }
 function handoffSheet(){
   return sheetHead('Summary for Notion')+`<p class="note">Preview the text, copy it and paste it into your page. Nothing is sent to Notion automatically.</p>
@@ -142,21 +193,32 @@ function handoffSheet(){
     <textarea id="summary" class="textarea mt12" readonly rows="10" aria-label="Weekly summary">${esc(summaryText(draft.amounts))}</textarea>
     <button class="btn block mt16" data-act="copy-week">Copy summary</button>`;
 }
+
 function renderToday(){
   briefItems=rankedBrief(); briefIndex=0;
-  document.getElementById('screen-today').innerHTML=homeHeading()+`<div class="home-grid">
-    ${flowCard()}<section class="card brief" id="brief">${briefHTML()}</section>
-    ${quickStrip()}${liveTargets()}${historyCard()}
-    <div class="recap-links">${menuRows([['debrief','notebook-pen','Daily recap','Review today’s logs together'],['experiment','moon','Sleep experiment',refActive()?'Check your results':'Compare sleep and energy'],['handoff','arrow-up-right','Copy for Notion','Preview this week’s summary']])}</div>
-    </div>`;
+  const past=Object.entries(state.checkins).sort((a,b)=>b[0].localeCompare(a[0])).map(([,c])=>c.sleep).filter(Number.isFinite).slice(0,7).sort((a,b)=>a-b);
+  callSleep=past.length?Math.round(past[Math.floor(past.length/2)]*2)/2:7.5;
+  setRoom(callRoom(briefItems[0]));
+  const empty=isEmptyState();
+  document.getElementById('screen-today').innerHTML=`<section class="room call" id="call">${callHTML()}</section>
+    <div class="content">${empty?`<section class="card start"><h2>Bring your records across</h2><p class="note">Restore a backup once and everything appears: training, meetings, pay and goals.</p>
+      <button class="btn block mt12" data-act="restore">${icon('upload')}Restore backup</button></section>`:''}
+    ${weekBoard()}${recapBanner()}${empty?'':yearCard()+historyCard()}</div>`;
+}
+function openBoardLog(kind,day){
+  const d=newDraft(kind);
+  d.date=day;
+  if(kind==='gym'&&day===todayIso()&&!labContext('gym').caution)d.muscles=labExposure().selected.slice();
+  if(kind==='bjj')d.minutes=labBjjMinutes().minutes;
+  openDraft(d);
 }
 function registerToday(){
   Object.assign(SHEETS,{checkin:checkinSheet,briefPrefs,briefWhy,handoff:handoffSheet,
-    pace:()=>paceReport(draft.id),score:scoreInfo,flowMetrics,
-    activity:()=>sheetHead('Activity log')+recentLogs().map(activityRow).join('')});
+    pace:()=>paceReport(draft.id),score:scoreInfo,
+    activity:()=>sheetHead('Everything logged')+recentLogs().slice(0,120).map(activityRow).join('')});
   Object.assign(ACTIONS,{
     'review-week':el=>{ui.reviewKind='week';goTo('review');ui.reviewAnchor=+el.dataset.ws;render();},
-    'current-review':()=>{ui.reviewKind='week';goTo('review');ui.reviewAnchor=Date.now();render();},
+    'goto-year':()=>{ui.reviewKind='year';goTo('review');},
     'score-info':()=>openDraft({kind:'score'}),
     'pace-detail':el=>openDraft({kind:'pace',id:el.dataset.id}),
     'brief-move':el=>moveBrief(+el.dataset.dir),
@@ -168,6 +230,17 @@ function registerToday(){
       const p=state.settings.brief, key=briefItems[briefIndex].key;
       setBrief({hold:todayIso(),skipped:[...(p?.hold===todayIso()?p.skipped||[]:[]),key]});
     },
+    'call-sleep':el=>{callSleep=Math.min(14,Math.max(0,callSleep+.5*Number(el.dataset.d)));el.parentElement.querySelector('output').innerHTML=callSleep+'<small> h</small>';},
+    'call-energy':el=>{
+      const prev=state.checkins[todayIso()];
+      commit('Checked in · '+callSleep+' h, energy '+el.dataset.v+'/5',()=>{state.checkins[todayIso()]={...prev,sleep:callSleep,energy:Number(el.dataset.v),note:prev?.note||''};});
+    },
+    'call-rate':el=>{
+      const open=['gym','bjj'].map(k=>state[k].sessions.find(s=>!s.quality&&sameDay(s.date,Date.now()))).find(Boolean);
+      if(open)commit('Rated '+el.dataset.v+'/5',()=>{open.quality=Number(el.dataset.v);});
+    },
+    'board-log':el=>openBoardLog(el.dataset.kind,el.dataset.day),
+    'log-split':()=>openBoardLog('gym',todayIso()),
     'handoff':()=>openDraft({kind:'handoff',amounts:false}),
     'copy-week':async()=>{
       const field=document.getElementById('summary');
@@ -179,23 +252,19 @@ function registerToday(){
     'checkin-delete':()=>{const key=draft.date;if(commit('Check-in deleted',()=>delete state.checkins[key]))closeSheet();},
     activity:()=>openDraft({kind:'activity'}),
     'activity-meeting':el=>openDraft({...newDraft('meeting'),month:el.dataset.date.slice(0,7)}),
-    'flow-metrics':()=>openDraft({kind:'flowMetrics'}),
-    'flow-change':el=>{
-      ui.metric=el.dataset.metric;
-      closeSheet();render();
-      document.querySelector('[data-act="flow-metrics"]')?.focus({preventScroll:true});
-    },
-    'flow-span':el=>{ui.span=+el.dataset.weeks;render();document.querySelector('[data-weeks="'+ui.span+'"]').focus({preventScroll:true});},
-    'flow-week':el=>openDraft({kind:'score',ws:+el.dataset.ws}),
   });
   function moveBrief(n){
     briefIndex=(briefIndex+n+briefItems.length)%briefItems.length;
     const current=document.activeElement?.dataset.dir;
-    document.getElementById('brief').innerHTML=briefHTML();
-    if(current)document.querySelector('#brief [data-dir="'+current+'"]')?.focus({preventScroll:true});
+    const el=document.getElementById('call');
+    el.classList.remove('from-left','from-right');
+    showCall();
+    void el.offsetWidth;
+    el.classList.add(n>0?'from-right':'from-left');
+    if(current)document.querySelector('#call [data-dir="'+current+'"]')?.focus({preventScroll:true});
   }
   let start;
-  document.addEventListener('touchstart',e=>{start=e.target.closest('#brief')&&e.touches[0];},{passive:true});
+  document.addEventListener('touchstart',e=>{start=e.target.closest('#call')&&e.touches[0];},{passive:true});
   document.addEventListener('touchend',e=>{
     if(start&&briefItems.length>1){
       const dx=e.changedTouches[0].clientX-start.clientX,dy=e.changedTouches[0].clientY-start.clientY;
@@ -203,122 +272,15 @@ function registerToday(){
     }
     start=null;
   });
-  window.addEventListener('resize',()=>{if(ui.tab==='today')drawFlow()});
 }
 function scoreInfo(){
   const date=draft.ws??weekStartTs(), w=weekScore(date);
-  if(ui.metric&&ui.metric!=='score'){
-    const m=FLOW_METRICS[ui.metric], through=date===weekStartTs()?new Date().getDay()||7:7;
-    const comparison=flowValue(weekScore(addWeeks(date,-1),through),ui.metric);
-    return sheetHead(weekLabel(date))+`<div class="label">${m[0]}</div><div class="big-num mt8">${flowValue(w,ui.metric)}<small> ${m[1]}</small></div>
-      <p class="note mt12">${comparison} in the same part of the preceding week. Counts reflect logged activity. Missing logs may lower this total.</p>
-      <div class="hr"></div>${[['Gym',w.counts.gym],['BJJ',w.counts.bjj],...(state.sales.active?[['Closes',w.counts.closes]]:[])].map(([k,v])=>`<div class="row between mt8"><span>${k}</span><b>${v}</b></div>`).join('')}
-      <button class="btn block mt16" data-act="review-week" data-ws="${date}">See full review</button>`;
-  }
-  const names={gym:'Gym sessions',bjj:'BJJ sessions',sales:'Sales closes',career:'Gartner monthly pace',review:'Previous review'};
+  const names={gym:'Gym sessions',bjj:'BJJ sessions',sales:'Sales closes',career:'Gartner month pace',review:'Last week reviewed'};
+  const rooms={gym:'gym',bjj:'bjj',sales:'money',career:'career',review:'review'};
   const total=sum(Object.keys(w.parts),k=>SCORE_WEIGHTS[k]);
-  return sheetHead(weekLabel(date)) + `<div class="big-num">${w.score}<small>/ 100 points</small></div>` +
-    Object.entries(w.parts).map(([k,v])=>`<div class="score-row"><b>${names[k]}</b><span class="small faint">${Math.round(v*100)}% met</span><span>${(100*SCORE_WEIGHTS[k]*v/total).toFixed(1)} pts</span></div>`).join('') +
-    `<p class="note mt12">The change compares training and closes through the same weekday. Weights redistribute when targets are paused. The Gartner component uses monthly pace, shared across weeks in the same month. Late entries can change past scores.</p>
-     <button class="btn block mt16" data-act="review-week" data-ws="${date}">See full review</button>`;
-}
-
-
-const FLOW_METRICS={
-  score:['Week score','/ 100','activity'],training:['All training','sessions','layers-2'],
-  gym:['Gym','sessions','gym'],bjj:['Jiu-jitsu','sessions','bjj'],closes:['Sales','closes','sales']
-};
-let flowWeeks=[],flowMax=100;
-function flowValue(w,id){
-  if(id==='score')return w.score;
-  if(id==='training')return w.counts.gym+w.counts.bjj;
-  return w.counts[id];
-}
-function flowMetrics(){
-  return sheetHead('Compare weeks')+Object.entries(FLOW_METRICS)
-    .filter(([k])=>k!=='closes'||state.sales.active)
-    .map(([key,[name,,glyph]])=>`<button class="menu-line" data-act="flow-change" data-metric="${key}">${icon(glyph)}<span>${name}</span>${icon(ui.metric===key?'circle-check':'circle')}</button>`).join('')+
-    '<p class="note mt12">Tap a point to see that week. The change compares the same weekdays so far. A week without entries counts as zero logged.</p>';
-}
-function flowCard(){
-  if(isEmptyState())return `<section class="flow intro">
-    <div class="intro-art" aria-hidden="true"><svg viewBox="0 0 250 200">${Array.from({length:58},(_,i)=>`<path d="M ${150-i*1.8} -60 L ${40+i*2.1} 175 L 290 ${70-i*2.4}" stroke="hsl(${197+i} 100% ${70-i*.28}%)" fill="none" stroke-width="1.6"/>`).join('')}</svg></div>
-    <div class="kicker">${icon('activity')} ZOH VECTOR</div><h2>Start with<br>your numbers.</h2>
-    <button class="intro-act" data-act="restore">${icon('upload')} Restore backup</button></section>`;
-  const n=ui.span||8;
-  if(!ui.metric||(ui.metric==='closes'&&!state.sales.active))ui.metric='score';
-  const id=ui.metric, [metric,unit,glyph]=FLOW_METRICS[id];
-  const first = [state.gym.sessions,state.career.meetings,state.sales.closes,bjjSessionsAll()].reduce(
-    (earliest, logs)=>logs.reduce((a,row)=>Math.min(a,row.date),earliest),
-    Object.keys(state.reviews).reduce((a,day)=>Math.min(a,dateInputToTs(day)),Infinity));
-  flowWeeks=weekScoreSeries(n).filter(w=>addWeeks(w.ws,1)>first).map(w=>({ws:w.ws,score:flowValue(w,id)}));
-  flowMax=id==='score'?100:Math.max(4,...flowWeeks.map(w=>w.score));
-  const score=flowWeeks.at(-1)?.score,delta=score-flowValue(previousWeekScore(),id);
-  const change=flowWeeks.length<2?'':`<span class="flow-diff ${delta<0?'down':''}">${icon(delta===0?'equal':delta>0?'trending-up':'trending-down')}${delta===0?'Even':(delta>0?'+':'')+delta+(id==='score'?' pts':'')}</span> vs last week`;
-  return `<section class="flow">
-    <div class="flow-top"><button data-act="flow-metrics">${icon(glyph)} ${metric} ${icon('chevron-down')}</button>
-      <div class="span-pick">${[8,12,24].map(i=>`<button data-act="flow-span" data-weeks="${i}" aria-pressed="${i===n}">${i}W</button>`).join('')}</div></div>
-    <div class="flow-numeric"><button data-act="score-info">${score??'–'}<small> ${score===1?unit.replace(/s$/,''):unit}</small></button><div>${change}</div></div>
-    <div class="wave"><canvas aria-hidden="true"></canvas><div class="flow-marks">${flowWeeks.map((w,i)=>{
-      const p=flowWeeks.length===1?0.5:i/(flowWeeks.length-1),today=i===flowWeeks.length-1;
-      const label=today?'Now':new Date(w.ws).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
-      return `<button style="--x:${100*p}%;--n:${Math.max(1,flowWeeks.length-1)}" aria-label="${w.score} ${label} · ${weekLabel(w.ws)}, ${metric}. View breakdown" data-act="flow-week" data-ws="${w.ws}">
-      <span style="--y:${90-w.score/flowMax*79}%">${w.score}</span>
-      <small class="${today||i%Math.ceil(flowWeeks.length/5)===0&&p<.86?'':'minor'}">${label}</small></button>`;
-    }).join('')}</div></div>
-    ${score==null?'<div class="no-flow">Log training or a meeting to start your trend.</div>':''}
-  </section>`;
-}
-// The bright upper trace interpolates weekly scores. The fine contours are
-// shading beneath that one trace. Their intersections are not extra readings.
-function drawFlow(){
-  const el=document.querySelector('.wave canvas');
-  if(!el)return;
-  const ratio=Math.min(3,window.devicePixelRatio||1), W=el.clientWidth,H=el.clientHeight;
-  if(!W||!H)return;
-  el.width=W*ratio;el.height=H*ratio;
-  const ctx=el.getContext('2d');ctx.scale(ratio,ratio);
-  const left=document.querySelector('.flow-marks').offsetLeft;
-  const values=flowWeeks.map(w=>w.score), n=values.length;
-  const x=i=>left+(W-left*2)*(n===1 ? .5 :i/(n-1));
-  const y=k=>H*(.90-.79*k/flowMax);
-  ctx.lineWidth=.7;
-  for(let i=0;i<n;i++){
-    ctx.strokeStyle='#ffffff20';ctx.setLineDash([2,5]);ctx.beginPath();ctx.moveTo(x(i),0);ctx.lineTo(x(i),H);ctx.stroke();
-  }
-  ctx.setLineDash([]);
-  if(n>1){
-    const score=t=>{
-      const i=Math.max(0,Math.min(n-2,Math.floor(t))),f=Math.min(1,Math.max(0,t-i));
-      return values[i]+(values[i+1]-values[i])*(f*f*(3-2*f));
-    };
-    const trace=(level)=>{
-      const path=new Path2D();
-      for(let u=-2;u<=W+3;u+=2){
-        const v=u/W, t=(u-left)/(W-2*left)*(n-1);
-        const top=y(score(t)), bottom=H*(1.12+.26*Math.sin(v*7+level*4));
-        const ripple=H*(.13*Math.sin(v*10-level*4)+.12*Math.cos(v*6+level*4));
-        path.lineTo(u,top+(bottom-top)*level+level*(1-level)*ripple*3.5);
-      }
-      return path;
-    };
-    const grad=ctx.createLinearGradient(0,H*.08,0,H*1.06);
-    for(const [t,c] of [[0,'#54d4ff'],[.35,'#1662ff'],[.72,'#2531cd'],[1,'#1921af00']])grad.addColorStop(t,c);
-    const fill=trace(0);fill.lineTo(W,H+2);fill.lineTo(0,H+2);fill.closePath();
-    ctx.fillStyle=grad;ctx.fill(fill);
-    ctx.save();ctx.clip(fill);ctx.globalCompositeOperation='screen';
-    for(let j=0;j<=92;j++){
-      const p=j/92;ctx.beginPath();ctx.lineWidth=.63;
-      const alpha=(1-p)*(.24+.23*Math.pow(Math.cos(p*2*Math.PI),4));
-      ctx.strokeStyle=`rgba(${Math.floor(32+95*p)},${Math.floor(135+115*(1-p))},255,${alpha})`;
-      ctx.stroke(trace(p));
-    }
-    ctx.restore();
-    ctx.shadowBlur=11;ctx.shadowColor='#2885ff';ctx.strokeStyle='#8eeaff';ctx.lineWidth=2;ctx.stroke(trace(0));ctx.shadowBlur=0;
-  }
-  values.forEach((v,i)=>{
-    ctx.beginPath();ctx.arc(x(i),y(v),i===n-1?5:3.2,0,Math.PI*2);
-    ctx.fillStyle=i===n-1?'white':'#142169';ctx.fill();ctx.strokeStyle='#a7efff';ctx.lineWidth=1.65;ctx.stroke();
-    if(i===n-1){ctx.beginPath();ctx.arc(x(i),y(v),10,0,Math.PI*2);ctx.strokeStyle='#ffffff70';ctx.stroke();}
-  });
+  return sheetHead(weekLabel(date)) + `<div class="big-num">${w.score}<small>/ 100</small></div>
+    <p class="note mt8">${date===weekStartTs()?'Builds through the week. ':''}At this point last week you were on ${previousWeekScore(date).score}.</p>` +
+    Object.entries(w.parts).map(([k,v])=>`<div class="part" data-room="${rooms[k]}"><div class="row between"><b>${names[k]}</b><span>${Math.round(100*SCORE_WEIGHTS[k]*v/total)} of ${Math.round(100*SCORE_WEIGHTS[k]/total)}</span></div><div class="part-bar"><i style="width:${v*100}%"></i></div></div>`).join('') +
+    `<p class="note mt12">Paused targets drop out and the rest rescale to 100. Meetings use the whole month’s pace, so late entries can move earlier weeks.</p>
+     <button class="btn line block mt16" data-act="review-week" data-ws="${date}">Open this week’s review</button>`;
 }

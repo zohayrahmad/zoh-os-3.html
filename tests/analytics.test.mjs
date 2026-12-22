@@ -79,7 +79,7 @@ test('trends disclose stale data, preserve zeroes and avoid spurious dates for s
   run('state.money.incomes[2].monthKey="2026-11"');
   assert.equal(run('moneyPath().etaMk'), null);
   run('state.money.incomes.forEach((s,i)=>{s.monthKey=addMonthsMk("2026-09",i);s.amount=500-i*100})');
-  assert.match(run('incomePathSummary()'), /-£100/);
+  assert.match(run('incomePathSummary()'), /−£100/);
   run('state.money.incomes.forEach(s=>s.amount=0); state.money.targetDate="2026-10"');
   assert.equal(run('moneyPath().ref'), 0);
   assert.equal(run('moneyPath().deadline.growthPerMonth'), null);

@@ -168,14 +168,13 @@ function labBjj(ctx) {
       <small>${d.getDate()}/${d.getMonth()+1}</small></button>`;
   });
   return `${labCaution(ctx)}
-    <button class="btn block" data-act="lab-log-bjj">${icon('plus')} Log BJJ session</button>
-    <p class="note small mt8">${minutes} min suggested · ${count ? 'median of your last ' + count + ' timed sessions' : 'from Settings'}</p>
-    ${recent.length ? `<div class="lab-history"><span>Recent roll quality</span><span>Tap to edit</span></div><div class="lab-scores">${buttons.join('')}</div>` : ''}`;
+    ${recent.length ? `<div class="lab-scores">${buttons.join('')}</div><p class="note">How your last ${recent.length === 1 ? 'session' : recent.length + ' sessions'} rated. Tap one to change it.</p>` : '<p class="note">Rate your rolls and the last five show here.</p>'}
+    <p class="note">New sessions start at ${minutes} minutes, ${count ? 'the middle of your last ' + count + ' timed ones' : 'from Settings'}.</p>`;
 }
 
 function trainingLab(pillar) {
   const ctx = labContext(pillar);
-  return card(pillar === 'gym' ? 'Gym rotation' : 'Mat time',
+  return card(pillar === 'gym' ? 'What to train next' : 'How you have been rolling',
     (pillar === 'gym' ? labGym(ctx) : labBjj(ctx)) + labComparison(ctx), {cls:'training-lab'});
 }
 function trainingSignal() {
@@ -221,9 +220,9 @@ function trainingSignal() {
   const name = gym ? 'Gym' : 'BJJ';
   const day = new Date(now).toLocaleDateString('en-GB', {weekday:'long'});
   return {
-    title: gym ? 'Gym · ' + picks.map(cap).join(' + ') : 'BJJ · '+plural(choice.target-choice.count,'session')+' to target',
-    detail: `${name} · ${choice.count} of ${choice.target} this week. ${choice.pattern ? 'Logged on ' + choice.pattern + ' of the last 8 ' + day + 's.' : gym ? 'Based on your last 28 days of muscle coverage.' : 'Log your minutes after class.'}`,
-    action:'goto:train:'+choice.pillar, label:gym ? 'View split' : 'View BJJ',
+    title: gym ? cap(picks.join(' and ')) + ' today' : 'Get on the mats today',
+    detail: `${name}: ${choice.count} of ${choice.target} this week, ${plural(remaining,'day')} left. ${choice.pattern ? 'You trained on ' + choice.pattern + ' of the last 8 ' + day + 's.' : gym ? 'These groups have had the least work in the last 28 days.' : ''}`.trim(),
+    action:gym ? 'log-split' : 'log:bjj', label:gym ? 'Log this split' : 'Log BJJ',
     urgency:Math.min(.8, .3 + choice.pattern*.045 + .25*(choice.target-choice.count)/remaining)
   };
 }

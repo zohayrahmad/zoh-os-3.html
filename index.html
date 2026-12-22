@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark" data-room="review">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,24 +7,15 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Zoh Vector">
-<meta name="theme-color" content="#f6f7fb">
-<meta name="description" content="Zoh Vector — Personal training, earnings, goals and reflection.">
+<meta name="theme-color" content="#1b1e25">
+<meta name="description" content="Zoh Vector: training, Gartner, income, goals and reviews in one place.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Zoh Vector</title>
-<link rel="manifest" href="manifest.webmanifest?v=fold">
-<link rel="icon" href="icons/icon.svg?v=fold" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=fold">
-<link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=fold">
-<link rel="stylesheet" href="css/shell.css?v=fold">
-<link rel="stylesheet" href="css/insights.css?v=fold">
-<link rel="stylesheet" href="css/outcomes.css?v=fold">
-<link rel="stylesheet" href="css/capital.css?v=fold">
-<link rel="stylesheet" href="css/training.css?v=fold">
-<link rel="stylesheet" href="css/reflection.css?v=fold">
-<link rel="stylesheet" href="css/today.css?v=fold">
-<link rel="stylesheet" href="css/calendar.css?v=fold">
-<link rel="stylesheet" href="css/phone.css?v=fold">
+<link rel="manifest" href="manifest.webmanifest?v=rooms">
+<link rel="icon" href="icons/icon.svg?v=rooms" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=rooms">
+<link rel="preload" href="assets/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css?v=rooms">
 </head>
 <body>
 <div id="workspace">
@@ -39,28 +30,32 @@
     <section class="screen" id="screen-review"></section>
     <noscript>Enable JavaScript to use Zoh Vector. Your data stays in this browser.</noscript>
   </main>
-  <nav class="tabs" aria-label="Mobile navigation" id="mobile-tabs"></nav>
+  <nav class="tabs" aria-label="Main" id="mobile-tabs"></nav>
 </div>
+<div class="status-guard" aria-hidden="true"></div>
 <div class="sheet-bg" id="sheetBg"><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1"></div></div>
-<div class="toast" id="toast" role="status"><span class="msg"></span><button data-act="undo">Undo</button></div>
+<div id="story" role="dialog" aria-modal="true" tabindex="-1" hidden></div>
+<div class="toast" id="toast" role="status"><div class="toast-row"><span class="msg"></span><button data-act="undo">Undo</button></div><div class="toast-rate" role="group" aria-label="Rate it"></div></div>
 <div class="tip" id="tip" aria-hidden="true"></div>
-<script src="js/outcomes.js?v=fold"></script>
-<script src="js/reflection.js?v=fold"></script>
-<script src="js/signals.js?v=fold"></script>
-<script src="js/store.js?v=fold"></script>
-<script src="js/belt.js?v=fold"></script>
-<script src="js/model.js?v=fold"></script>
-<script src="js/icons.js?v=fold"></script>
-<script src="js/ui.js?v=fold"></script>
-<script src="js/screens.js?v=fold"></script>
-<script src="js/sheets.js?v=fold"></script>
-<script src="js/insights.js?v=fold"></script>
-<script src="js/capital.js?v=fold"></script>
-<script src="js/training.js?v=fold"></script>
-<script src="js/today.js?v=fold"></script>
-<script src="js/commands.js?v=fold"></script>
-<script src="js/calendar.js?v=fold"></script>
-<script src="js/pay.js?v=fold"></script>
-<script src="js/main.js?v=fold"></script>
+<script src="js/outcomes.js?v=rooms"></script>
+<script src="js/reflection.js?v=rooms"></script>
+<script src="js/signals.js?v=rooms"></script>
+<script src="js/year.js?v=rooms"></script>
+<script src="js/store.js?v=rooms"></script>
+<script src="js/belt.js?v=rooms"></script>
+<script src="js/model.js?v=rooms"></script>
+<script src="js/icons.js?v=rooms"></script>
+<script src="js/ui.js?v=rooms"></script>
+<script src="js/field.js?v=rooms"></script>
+<script src="js/screens.js?v=rooms"></script>
+<script src="js/sheets.js?v=rooms"></script>
+<script src="js/insights.js?v=rooms"></script>
+<script src="js/capital.js?v=rooms"></script>
+<script src="js/training.js?v=rooms"></script>
+<script src="js/today.js?v=rooms"></script>
+<script src="js/commands.js?v=rooms"></script>
+<script src="js/calendar.js?v=rooms"></script>
+<script src="js/pay.js?v=rooms"></script>
+<script src="js/main.js?v=rooms"></script>
 </body>
 </html>
