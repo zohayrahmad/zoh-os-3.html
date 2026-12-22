@@ -383,15 +383,18 @@ function renderGoals(){
   const measured=measuredOutcomes(), items=state.legacy.items, open=items.filter(g=>!g.done&&!g.outcome);
   const done=items.filter(g=>g.done).sort((a,b)=>(b.hitDate||0)-(a.hitDate||0));
   const ready=connectable(), year=yearNow(), wins=allWins().filter(w=>new Date(w.date).getFullYear()===year), sky=winSky();
-  const total=measured.length+open.length;
-  let h=roomField({top:`<div class="pivot"><div><b>Goals and wins</b></div><button class="pivot-tool" data-act="goal-add" aria-label="Add a goal">${icon('plus')}</button></div>`,
-    read:{label:'Wins in '+year,value:wins.length,unit:wins.length===1?'win':'wins',line:`${plural(total,'goal')} in play${measured.length?`, ${measured.length} tracking ${measured.length===1?'itself':'themselves'}`:''}. ${done.length} achieved.`},
+  const total=measured.length+open.length, el=document.getElementById('screen-goals');
+  const top=pivot('goals',ui.goals,[['horizon','Horizon'],['goals','Goals'],['wins','Wins']],`<button class="pivot-tool" data-act="goal-add" aria-label="Add a goal">${icon('plus')}</button>`);
+  if(ui.goals==='horizon'){setRoom('career');el.innerHTML=top+horizonView();return;}
+  let h=ui.goals==='goals'?top+`<div class="hero plain"><div class="read">${reading({label:'In play',value:total,unit:total===1?'goal':'goals',line:`${measured.length?`${measured.length} tracking ${measured.length===1?'itself':'themselves'} from what you log.`:'None of them track themselves yet.'} ${done.length} achieved.`})}</div></div>`:roomField({top,
+    read:{label:'Wins in '+year,value:wins.length,unit:wins.length===1?'win':'wins',line:`${plural(wins.filter(w=>w.auto).length,'win')} found for you, ${wins.filter(w=>!w.auto).length} you banked.`},
     picture:skyline('wins',sky,{label:'Wins by month'}),axis:monthAxis(sky)});
   h+='<div class="content">';
+  if(ui.goals==='wins'){el.innerHTML=h+outcomeWins()+outcomeXp()+'</div>';return;}
   if(ready.length)h+=`<section class="card cta"><div><h2>${ready.length===1?'One goal':ready.length+' goals'} can track ${ready.length===1?'itself':'themselves'}</h2><p class="note">Vector already has the numbers. Connect ${ready.length===1?'it':'them'} once and progress updates as you log.</p></div><button class="btn" data-act="connect">Connect ${ready.length===1?'it':'them'}</button></section>`;
   h+=card('In play',(measured.map(outcomeCard).join('')+open.map(outcomeRow).join(''))||'<p class="note">Pick a result you want. Vector can count it from what you already log.</p>',{right:sectionLink('goal-add','Add')});
   if(done.length)h+=card('Achieved',moreList('achieved',done,3,outcomeRow));
-  document.getElementById('screen-goals').innerHTML=h+outcomeWins()+outcomeXp()+'</div>';
+  el.innerHTML=h+'</div>';
 }
 
 /* Connect several goals in one go. Names, locks and records stay as they are. */

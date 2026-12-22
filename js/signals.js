@@ -9,6 +9,11 @@ function validateBrief(s) {
     && (!prefs.hold || isDateKey(prefs.hold))
     && (!prefs.skipped || Array.isArray(prefs.skipped) && prefs.skipped.every(isText)),'daily brief');
 }
+function validateToday(s){
+  const p=s.settings.today;
+  if(p==null)return;
+  requireValid(isRecord(p)&&[p.order,p.hidden].every(x=>x==null||Array.isArray(x)&&x.every(isText)),'Today layout');
+}
 // For each of the last eight complete weeks, replay exactly the part of the
 // week remaining after today. Empty historical intervals count as zero logs.
 // No dates are imputed for monthly meetings.

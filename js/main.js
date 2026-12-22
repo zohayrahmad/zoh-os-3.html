@@ -8,6 +8,7 @@ function render() {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 'screen-' + ui.tab));
   updateShell();
   ({ today: renderToday, train: renderTrain, money: renderMoney, goals: renderGoals, review: renderReview })[ui.tab]();
+  mountRibbons(document.querySelector('.screen.active'));
   rememberUi();
 }
 function goTo(tab, sub) {
@@ -15,6 +16,7 @@ function goTo(tab, sub) {
   ui.tab = tab;
   if (sub && tab === 'train') ui.train = sub;
   if (sub && tab === 'money') ui.money = sub;
+  if (sub && tab === 'goals') ui.goals = sub;
   if (tab === 'review') ui.reviewAnchor = defaultReviewAnchor();
   closeSheet();
   render();
@@ -27,7 +29,7 @@ function applyTheme() {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 }
 function rememberUi() {
-  try { localStorage.setItem('zoh-os-ui', JSON.stringify({ day: todayIso(), tab: ui.tab, train: ui.train, money: ui.money, reviewKind: ui.reviewKind })); } catch (_) {}
+  try { localStorage.setItem('zoh-os-ui', JSON.stringify({ day: todayIso(), tab: ui.tab, train: ui.train, money: ui.money, goals: ui.goals, reviewKind: ui.reviewKind })); } catch (_) {}
 }
 function restoreUi() {
   try {
@@ -35,6 +37,7 @@ function restoreUi() {
     if (saved.day===todayIso()&&Object.hasOwn(PAGES,saved.tab)) ui.tab=saved.tab;
     if (['gym','bjj'].includes(saved.train)) ui.train=saved.train;
     if (['overview','income','gartner','sales'].includes(saved.money)) ui.money=saved.money;
+    if (['horizon','goals','wins'].includes(saved.goals)) ui.goals=saved.goals;
     if (['week','month','quarter','year'].includes(saved.reviewKind)) ui.reviewKind=saved.reviewKind;
   } catch {}
   ui.reviewAnchor = defaultReviewAnchor();
@@ -54,6 +57,7 @@ const ACTIONS = {
     if (k === 'train') ui.train = v;
     if (k === 'money') ui.money = v;
     if (k === 'review') { ui.reviewKind = v; ui.reviewAnchor = defaultReviewAnchor(v); }
+    if (k === 'goals') { ui.goals = v; ui.pace = null; }
     if (k === 'wins') ui.winFilter = v;
     render();
   },
@@ -227,7 +231,7 @@ function handleRestore(data,reason='restore') {
   if(!confirm((reason==='recover'?'Recover previous data? ':'Restore this backup? ')+summary.join(', ')+'. This replaces data in this browser. Existing data will be kept as the local recovery copy.'))return;
   if (!data.settings)next.settings.theme=state.settings.theme;
   if(!replaceState(next,reason))return;
-  ui.expand={}; goTo('today'); toast('Restored · '+summary.slice(0,3).join(', '));
+  ui.expand={}; ui.pace=null; goTo('today'); toast('Restored · '+summary.slice(0,3).join(', '));
 }
 function handleMatlog(data) {
   const snapshot=matlogSnapshot(data,'backup');
@@ -287,6 +291,8 @@ function bind() {
   };
   // Sliders on a page preview while you drag and save when you let go.
   document.addEventListener('input', e => {
+    const at = e.target;
+    if (at.type === 'range') at.style.setProperty('--fill', 100 * (at.value - at.min) / (at.max - at.min) + '%');
     if (e.target.dataset.beltPace != null) document.querySelector('.screen.active [data-belt]').innerHTML = beltPace(Number(e.target.value));
     if (e.target.dataset.save != null) {
       const monthly = Number(e.target.value);
@@ -302,7 +308,13 @@ function bind() {
   sheet.addEventListener('input', onInput);
   sheet.addEventListener('change', onInput);
   window.addEventListener('scroll', hideTip, { passive: true });
-  if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme());
+  if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => render());
+  let width=window.innerWidth, settle=0;
+  window.addEventListener('resize', () => {
+    if(window.innerWidth===width)return;
+    width=window.innerWidth; clearTimeout(settle);
+    settle=setTimeout(()=>{mountRibbons(document.querySelector('.screen.active'),true);if(story)mountRibbons(document.getElementById('story'),true);},120);
+  });
   window.addEventListener('storage',e=>{
     if(e.key!==null&&e.key!==STORAGE_KEY)return;
     if(!draft)syncDevice();
@@ -376,7 +388,7 @@ function handleKeys(e) {
 }
 function init(){
   shell(); restoreUi();
-  registerOutcomes(); registerTraining(); registerCapital(); registerPay(); registerCalendar(); registerReflection(); registerInsights(); registerToday(); registerYear(); registerCommands();
+  registerOutcomes(); registerTraining(); registerCapital(); registerPay(); registerCalendar(); registerReflection(); registerInsights(); registerToday(); registerYear(); registerHorizon(); registerDays(); registerCommands();
   if(refreshMatlogFromLocal())saveState();
   bindSkies(); bind(); render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
@@ -427,7 +439,7 @@ init();
     const primary=ios?'iphone':'android', other=ios?'android':'iphone';
     const label=k=>k==='iphone'?'iPhone':'Android';
     return sheetHead(done?'Zoh Vector':'Add to Home Screen')+
-      `<div class="install-heading"><img src="./icons/apple-touch-icon.png?v=rooms" width="54" height="54" alt="">
+      `<div class="install-heading"><img src="./icons/apple-touch-icon.png?v=ribbon" width="54" height="54" alt="">
       <div><b>${done?'Installed':'Zoh Vector'}</b>
         <span data-install-status aria-live="polite">${offlineReady?'Ready for offline use':'Preparing offline access…'}</span>
       </div></div>`+
@@ -457,7 +469,7 @@ init();
       const checkOffline=async()=>{
         try{
           const reg=await navigator.serviceWorker.ready;
-          const key='zoh-shell:'+reg.scope+':rooms';
+          const key='zoh-shell:'+reg.scope+':ribbon';
           offlineReady=await caches.has(key);
           phoneStatus();
         }catch{}

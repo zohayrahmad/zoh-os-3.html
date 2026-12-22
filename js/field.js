@@ -1,16 +1,13 @@
-/* Rooms and skylines.
-   Each area of the app is a room with one colour. Its field holds a single
-   reading and one picture of the records behind it. Dragging along the
-   picture changes the reading. Nothing here writes a record. */
-const ROOM_HEX = {
-  gym:'#cf3a10', bjj:'#5b35d5', career:'#1450e0', money:'#0a7a52',
-  life:'#b01e5f', rest:'#262b52', review:'#0b6b7a',
-};
+/* Readings and ribbons.
+   Each area opens on one reading and one ribbon of the records behind it.
+   Dragging along the ribbon changes the reading. Nothing here writes a record. */
+const ROOMS = ['gym', 'bjj', 'career', 'money', 'life', 'rest', 'review'];
+let roomNow = 'review';
 function setRoom(name) {
-  const key = Object.hasOwn(ROOM_HEX, name) ? name : 'review';
-  document.documentElement.dataset.room = key;
+  const root = document.documentElement;
+  root.dataset.room = roomNow = ROOMS.includes(name) ? name : 'review';
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = ROOM_HEX[key];
+  if (meta) meta.content = root.dataset.theme === 'light' ? '#e9eefb' : '#070b1a';
 }
 
 function reading({ label = '', value, unit = '', line = '', act = '' }) {
@@ -19,39 +16,61 @@ function reading({ label = '', value, unit = '', line = '', act = '' }) {
     <p class="read-line">${line}</p>`;
 }
 function pivot(name, current, options, tool = '') {
-  return `<div class="pivot"><div role="group" aria-label="View">${options.map(([id, label]) =>
+  const at = Math.max(0, options.findIndex(([id]) => id === current));
+  return `<div class="pivot"><div role="group" aria-label="View" style="--n:${options.length};--at:${at}">${options.map(([id, label]) =>
     `<button data-act="seg" data-seg="${name}" data-val="${id}" aria-pressed="${id === current}">${esc(label)}</button>`).join('')}</div>${tool}</div>`;
 }
-function roomField({ top = '', read, picture = '', axis = '' }) {
-  return `<section class="room" data-reads>${top}<div class="read" data-read aria-live="polite">${reading(read)}</div>${picture}</section>${axis}`;
+function roomField({ top = '', read, picture = '', axis = '', cls = '' }) {
+  return `${top}<section class="hero ${cls}" data-reads><div class="read" data-read aria-live="polite">${reading(read)}</div>${picture}${axis}</section>`;
 }
 function facts(rows) {
   return `<dl class="facts">${rows.filter(Boolean).map(([label, value, unit, note]) =>
     `<div><dt>${label}</dt><dd>${value}${unit ? `<small>${unit}</small>` : ''}</dd>${note ? `<small>${note}</small>` : ''}</div>`).join('')}</dl>`;
 }
 
-/* A skyline is a slider over dated bars. Items carry their own reading, so a
-   screen reader and a finger get the same words. */
-const skies = new Map();
-function skyline(id, items, { now = items.length - 1, label = '', pick = null, kind = '', max = null, quiet = false } = {}) {
-  const top = max ?? Math.max(1, ...items.map(i => i.value || 0));
-  skies.set(id, { items, now, pick, home: null, quiet });
-  const bars = items.map((item, i) => {
-    const height = item.value > 0 ? Math.max(5, 100 * Math.min(1, item.value / top)) : 0;
-    const cls = [item.hit && 'hit', item.ghost && 'ghost', item.flag && 'step', !item.value && 'none', !quiet && i === now && 'sel'].filter(Boolean).join(' ');
-    return `<i class="${cls}" style="--h:${height.toFixed(1)}%"${item.flag ? ` data-flag="${esc(item.flag)}"` : ''}></i>`;
-  }).join('');
-  return `<div class="sky ${kind}" data-sky="${esc(id)}" role="slider" tabindex="0" aria-label="${esc(label)}"
-    aria-valuemin="0" aria-valuemax="${items.length - 1}" aria-valuenow="${now}" aria-valuetext="${esc(skyText(items[now]))}" style="--n:${items.length}">${bars}</div>`;
+/* A ribbon is also a slider over dated records. Every record carries its own
+   reading, so a screen reader and a finger get the same words. */
+const skies = new Map(), RB_PAD = 24;
+const spot = (i, n, pad = RB_PAD) => n > 1 ? `calc(${pad}px + (100% - ${2 * pad}px) * ${(i / (n - 1)).toFixed(4)})` : '50%';
+function skyline(id, items, { now = items.length - 1, label = '', pick = null, kind = '', max = null, min = null, quiet = false, trend = null, tint = null, thick = 42, pad = RB_PAD, top = 26, bottom = 34, beads = true } = {}) {
+  const n = items.length, ghost = items.findIndex(i => i.ghost);
+  const sky = { items, now, pick, home: null, quiet, shape: null };
+  skies.set(id, sky);
+  const alpha = x => {
+    const s = sky.shape, tail = Math.min(1, Math.max(0, (s.w - x) / pad));
+    return tail * (ghost >= 0 && x > s.at(ghost - .5) ? Math.max(.3, 1 - (x - s.at(ghost - .5)) / 26) : 1);
+  };
+  const flags = items.map((item, i) => item.flag ? `<em class="rb-flag" data-i="${i}" style="left:${spot(i, n, pad)}">${esc(item.flag)}</em>` : '').join('');
+  const dots = beads ? `<span class="beads" aria-hidden="true">${items.map((item, i) => `<i class="${[item.hit && 'hit', item.ghost && 'ghost', !quiet && i === now && 'sel'].filter(Boolean).join(' ')}" style="left:${spot(i, n, pad)}"></i>`).join('')}</span>` : '';
+  const slider = `data-sky="${esc(id)}" role="slider" tabindex="0" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="${n - 1}" aria-valuenow="${now}" aria-valuetext="${esc(skyText(items[now]))}"`;
+  return ribbonBox(id, {
+    values: trend || items.map(i => i.value || 0), cls: 'sky ' + kind, tint: tint || ROOM_TINT[roomNow] || 'ice',
+    max, min, thick, left: pad, right: pad, top, bottom, alpha, shape: s => { sky.shape = s; },
+  }, `<span class="rb-mark" aria-hidden="true"${quiet ? ' hidden' : ''}><i></i></span>${flags}${dots}`, slider);
 }
 function skyText(item) {
   return item ? [item.name, item.text].filter(Boolean).join(', ') : '';
 }
-// Month names sit under the first bar of each month. The last bar is always today.
-function skyAxis(items, now = 'Now') {
+function skyMark(el, i) {
+  const sky = skies.get(el.dataset.sky), mark = el.querySelector('.rb-mark');
+  if (!sky?.shape || !mark) return;
+  const x = sky.shape.at(i);
+  const y = sky.shape.yAt(x);
+  mark.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  mark.style.setProperty('--drop', Math.max(0, sky.shape.h - y - 30).toFixed(0) + 'px');
+}
+// The strip has a size now, so the marker and any labels can sit on it.
+function skySettle(el, shape) {
+  const sky = skies.get(el.dataset.sky);
+  if (!sky) return;
+  skyMark(el, Number(el.getAttribute('aria-valuenow')));
+  for (const flag of el.querySelectorAll('.rb-flag')) flag.style.top = (shape.yAt(shape.at(Number(flag.dataset.i))) - shape.thick / 2 - 24).toFixed(1) + 'px';
+}
+// Month names sit under the first point of each month. The last point is today.
+function skyAxis(items, now = 'Now', pad = RB_PAD) {
   const n = items.length;
-  return `<div class="sky-axis" aria-hidden="true">${items.map((item, i) => item.tick && (!now || i < n - 2.6 * n / 24)
-    ? `<span style="left:${(100 * i / n).toFixed(2)}%">${esc(n > 44 ? item.tick[0] : item.tick)}</span>` : '').join('')}${now ? `<span class="end">${now}</span>` : ''}</div>`;
+  return `<div class="sky-axis" aria-hidden="true">${items.map((item, i) => item.tick && (!now || (n - 1 - i) / (n - 1) > .11)
+    ? `<span style="left:${spot(i, n, pad)}">${esc(n > 44 ? item.tick[0] : item.tick)}</span>` : '').join('')}${now ? `<span class="end">${now}</span>` : ''}</div>`;
 }
 function skySelect(el, index) {
   const sky = skies.get(el.dataset.sky);
@@ -61,8 +80,7 @@ function skySelect(el, index) {
   el.dataset.moved = i;
   const host = el.closest('[data-reads]')?.querySelector('[data-read]');
   if (host && sky.home == null) sky.home = host.innerHTML;
-  el.querySelector('.sel')?.classList.remove('sel');
-  el.children[i].classList.add('sel');
+  skyBead(el, i);
   el.setAttribute('aria-valuenow', i);
   el.setAttribute('aria-valuetext', skyText(sky.items[i]));
   if (!host) return;
@@ -70,25 +88,34 @@ function skySelect(el, index) {
   const back = `<button class="read-act" data-act="sky-home" data-id="${esc(el.dataset.sky)}">Back to now</button>`;
   host.innerHTML = home ? sky.home : reading({ ...read, act: (read.act || '') + (sky.pick ? '' : back) });
 }
-// Return to the opening reading, which can say more than the last bar does.
+function skyBead(el, i) {
+  el.querySelector('.beads .sel')?.classList.remove('sel');
+  const mark = el.querySelector('.rb-mark');
+  if (mark) mark.hidden = i == null;
+  if (i == null) return;
+  el.querySelector('.beads')?.children[i]?.classList.add('sel');
+  skyMark(el, i);
+}
+// Return to the opening reading, which can say more than the last point does.
 function skyHome(el) {
   const sky = skies.get(el?.dataset.sky), host = el?.closest('[data-reads]')?.querySelector('[data-read]');
   if (!sky || !host || sky.home == null) return;
-  el.querySelector('.sel')?.classList.remove('sel');
-  if (!sky.quiet) el.children[sky.now]?.classList.add('sel');
+  skyBead(el, sky.quiet ? null : sky.now);
   el.setAttribute('aria-valuenow', sky.now);
+  el.setAttribute('aria-valuetext', skyText(sky.items[sky.now]));
   delete el.dataset.moved;
   host.innerHTML = sky.home;
 }
 function bindSkies() {
   let live = null;
   const at = (el, x) => {
-    const box = el.getBoundingClientRect();
-    return Math.floor((x - box.left) / box.width * skies.get(el.dataset.sky).items.length);
+    const box = el.getBoundingClientRect(), { items, shape } = skies.get(el.dataset.sky), n = items.length;
+    if (!shape || n < 2) return 0;
+    return Math.round((x - box.left - shape.at(0)) / (shape.at(1) - shape.at(0)));
   };
   const settle = el => {
     const sky = skies.get(el.dataset.sky), i = Number(el.getAttribute('aria-valuenow'));
-    if (sky.pick && i !== sky.now) sky.pick(sky.items[i], i);
+    if (sky.pick && (i !== sky.now || sky.always)) sky.pick(sky.items[i], i);
   };
   document.addEventListener('pointerdown', e => {
     const el = e.target.closest('.sky');
@@ -119,9 +146,9 @@ function bindSkies() {
 }
 
 /* Weeks from the first record, between a quarter and a full year of them. */
-function skyWeeks(include = null) {
+function skyWeeks(include = null, most = 26, least = 12) {
   const first = weekStartTs(monthBounds(firstDataMonth()).start);
-  const n = Math.max(16, Math.min(52, Math.round((weekStartTs() - first) / (7 * DAY)) + 1));
+  const n = Math.max(least, Math.min(most, Math.round((weekStartTs() - first) / (7 * DAY)) + 1));
   // Reviewing something older than the window moves the window back to it.
   const from = addWeeks(weekStartTs(), 1 - n), last = include != null && include < from ? addWeeks(weekStartTs(include), n - 5) : weekStartTs();
   return Array.from({ length: n }, (_, i) => addWeeks(last, i - n + 1));
@@ -132,6 +159,18 @@ function weekTick(ws) {
   return d.getDate() <= 7 ? MONTHS[d.getMonth()] : '';
 }
 function weekName(ws) { return ws === weekStartTs() ? 'This week' : ws === addWeeks(weekStartTs(), -1) ? 'Last week' : weekLabel(ws); }
+/* Each point is the weekly rate over the 28 days ending there, so one quiet
+   week bends the ribbon without breaking it. Today is one of the ends. */
+function sessionTrend(pillar) {
+  const count = pillar === 'gym' ? gymIn : bjjIn, today = localMidnight(Date.now(), 1);
+  return skyWeeks().map(ws => {
+    const end = Math.min(addWeeks(ws, 1), today);
+    return count(addWeeks(end, -4), end).length / 4;
+  });
+}
+function rolling(values, k = 4) {
+  return values.map((_, i) => { const part = values.slice(Math.max(0, i - k + 1), i + 1); return sum(part) / part.length; });
+}
 function sessionSky(pillar) {
   const count = pillar === 'gym' ? gymIn : bjjIn, word = 'session';
   return skyWeeks().map(ws => {

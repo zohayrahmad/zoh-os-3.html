@@ -155,7 +155,7 @@ function recapBanner() {
   if (!(s.gym + s.bjj + s.meetings + s.incomes.length)) return '';
   // Once next year is set this has done its job. The recap stays in Review.
   if (planFor(season.next)) return '';
-  return `<section class="recap-banner"><div class="recap-bands" aria-hidden="true"><i data-room="gym"></i><i data-room="bjj"></i><i data-room="career"></i><i data-room="money"></i><i data-room="life"></i></div>
+  return `<section class="recap-banner">${acrossRibbon('recap')}
     <h2>Your ${season.year}</h2><p>${plural(s.gym + s.bjj, 'session')}, ${plural(s.meetings, 'meeting')}, ${plural(s.wins.length, 'win')}. See it back, then set ${season.next}.</p>
     <div class="recap-act"><button class="btn" data-act="story" data-year="${season.year}">${icon('play')}Play the recap</button>
     <button class="btn line" data-act="plan" data-year="${season.next}">Set ${season.next}</button></div></section>`;
@@ -167,30 +167,35 @@ function yearWeekSky(year, count) {
   for (let ws = weekStartTs(start); ws < end; ws = addWeeks(ws, 1)) out.push(ws > Date.now() ? 0 : count(ws, addWeeks(ws, 1)).length);
   return out;
 }
-function storyBars(values, flags = {}) {
-  const top = Math.max(1, ...values);
-  return `<div class="sky story-sky" aria-hidden="true" style="--n:${values.length}">${values.map((v, i) =>
-    `<i class="${v ? '' : 'none'} ${v === top ? 'sel' : ''}" style="--h:${v ? Math.max(5, 100 * v / top).toFixed(1) : 0}%;--d:${i}"${flags[i] ? ` data-flag="${esc(flags[i])}"` : ''}></i>`).join('')}</div>`;
+const ACROSS = [.34, .7, .4, .74, .3, .66, .5];
+function acrossRibbon(id, cls = 'recap-ribbon', thick = 40) {
+  return ribbonBox(id, { cls, values: ACROSS, max: 1, min: 0, top: 20, bottom: 20, thick, tint: acrossAreas });
+}
+function storyRibbon(id, values, tint, { smooth = false, flags = [] } = {}) {
+  const n = values.length;
+  const labels = flags.length ? `<div class="story-axis" aria-hidden="true">${flags.map((f, i) => `<span style="left:${spot(i, n, 28)}">${esc(f)}</span>`).join('')}</div>` : '';
+  return `<div class="story-art">${ribbonBox('story-' + id, { cls: 'story-ribbon', values: smooth ? rolling(values) : values, tint, thick: 84, top: 60, bottom: 60, left: 28, right: 28 })}${labels}</div>`;
 }
 const WEEKDAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 function storySlides(year) {
   const s = yearStats(year), slides = [];
   const add = (room, label, value, unit, line, picture = '') => slides.push({ room, label, value, unit, line, picture });
-  const months = Object.fromEntries(MONTHS.map((m, i) => [i, m[0]]));
+  const upTo = year === yearNow() ? new Date().getMonth() + 1 : 12, flags = MONTHS.slice(0, upTo).map(m => m[0]), monthly = list => list.slice(0, upTo);
+  const weekly = count => { const all = yearWeekSky(year, count); return year === yearNow() ? all.slice(0, Math.max(6, Math.round((Date.now() - yearBounds(year).start) / (7 * DAY)))) : all; };
   const did = [s.days && `trained on ${s.days} days`, s.meetings && `booked ${plural(s.meetings, 'meeting')}`, s.wins.length && `banked ${plural(s.wins.length, 'win')}`].filter(Boolean);
   add('review', userName() + '’s year', year, '', `You ${did.length > 1 ? did.slice(0, -1).join(', ') + ' and ' + did.at(-1) : did[0] || 'made a start'}.`,
-    `<div class="story-bands" aria-hidden="true">${['gym', 'bjj', 'career', 'money', 'life'].map((r, i) => `<i data-room="${r}" style="--d:${i * 6}"></i>`).join('')}</div>`);
-  if (s.gym) add('gym', 'In the gym', s.gym, s.gym === 1 ? 'session' : 'sessions', [s.muscle && `${cap(s.muscle[0])} came up most, ${s.muscle[1]} times.`, s.gymMonth && `${mkLong(s.gymMonth[0]).split(' ')[0]} was your biggest month with ${s.gymMonth[1]}.`].filter(Boolean).join(' '), storyBars(yearWeekSky(year, gymIn)));
-  if (s.bjj) add('bjj', 'On the mats', Math.round(s.hours), 'hours', `${plural(s.bjj, 'session')} logged. Vector puts you at ${beltEstimate().pct}% of the way to blue.`, beltBar(beltEstimate()));
+    `<div class="story-art">${acrossRibbon('story-cover', 'story-ribbon', 96)}</div>`);
+  if (s.gym) add('gym', 'In the gym', s.gym, s.gym === 1 ? 'session' : 'sessions', [s.muscle && `${cap(s.muscle[0])} came up most, ${s.muscle[1]} times.`, s.gymMonth && `${mkLong(s.gymMonth[0]).split(' ')[0]} was your biggest month with ${s.gymMonth[1]}.`].filter(Boolean).join(' '), storyRibbon('gym', weekly(gymIn), 'ember', { smooth: true }));
+  if (s.bjj) add('bjj', 'On the mats', Math.round(s.hours), 'hours', `${plural(s.bjj, 'session')} logged. Vector puts you at ${beltEstimate().pct}% of the way to blue.`, `<div class="story-art">${beltBar(beltEstimate(), 'story-belt')}</div>`);
   if (s.meetings) add('career', 'At Gartner', s.meetings, 'meetings', [s.quarters.length && `${s.quarters.filter(q => q.pay >= 100).length} of ${plural(s.quarters.length, 'quarter')} hit target.`, s.bestMeetings?.n && `${mkLong(s.bestMeetings.mk).split(' ')[0]} was the peak with ${s.bestMeetings.n}.`].filter(Boolean).join(' '),
-    storyBars(s.months.map(mk => s.byMeetings.find(m => m.mk === mk)?.n || 0), months));
+    storyRibbon('career', monthly(s.months.map(mk => s.byMeetings.find(m => m.mk === mk)?.n || 0)), 'ice', { flags }));
   if (s.incomes.length) add('money', 'Take-home', gbp(s.income, true), '', `${plural(s.incomes.length, 'month')} logged, ${gbp(s.income / s.incomes.length, true)} on average. Best was ${mkLong(s.bestIncome.mk).split(' ')[0]} at ${gbp(s.bestIncome.amount, true)}.`,
-    storyBars(s.months.map(mk => s.incomes.find(m => m.mk === mk)?.amount || 0), months));
+    storyRibbon('money', monthly(s.months.map(mk => s.incomes.find(m => m.mk === mk)?.amount || 0)), 'jade', { flags }));
   if (state.sales.active && s.closes) add('money', 'Remote sales', usd(s.cash, true), 'collected', `${plural(s.closes, 'close')}. The biggest was ${usd(s.biggest.cash, true)} on ${fmtDate(s.biggest.date).replace(' ' + year, '')}.`,
-    storyBars(s.months.map(mk => mk <= monthKey(Date.now()) ? cashInMonth(mk) : 0), months));
+    storyRibbon('sales', monthly(s.months.map(mk => cashInMonth(mk))), 'jade', { flags }));
   if (s.best && s.weeks > 3) add('review', 'Best week', s.best.score, '/ 100', `${weekLabel(s.best.ws)}. ${[s.best.gym && s.best.gym + ' gym', s.best.bjj && s.best.bjj + ' BJJ', s.best.closes && plural(s.best.closes, 'close')].filter(Boolean).join(', ')}. Your longest run was ${plural(s.streak, 'week')} without missing training.`,
-    storyBars(s.scores));
-  if (s.sleepDays >= 10) add('rest', 'Sleep', s.sleep.toFixed(1), 'hours a night', `Across ${plural(s.sleepDays, 'check-in')}.`, storyBars(s.nights));
+    storyRibbon('best', s.scores, 'ice', { smooth: true }));
+  if (s.sleepDays >= 10) add('rest', 'Sleep', s.sleep.toFixed(1), 'hours a night', `Across ${plural(s.sleepDays, 'check-in')}.`, storyRibbon('sleep', s.nights, 'mist', { smooth: true }));
   if (s.wins.length) add('life', 'Win vault', s.wins.length, s.wins.length === 1 ? 'win' : 'wins', '', `<ul class="story-wins">${s.wins.filter((w, i, all) => !w.auto || all.length < 6 || !/^(Finished|Back from)/.test(w.title)).slice(0, 5).map(w => `<li>${esc(w.title)}</li>`).join('')}</ul>`);
   slides.push({ room: 'review', last: true, label: 'Next', value: year + 1, unit: '', line: planFor(year + 1) ? 'Your targets are set. Change them any time from Today or Review.' : 'Set four numbers and Vector will track your pace all year.', picture: '' });
   return slides;
@@ -236,48 +241,118 @@ function drawStory() {
     <button class="story-zone back" data-act="story-back" aria-label="Previous" ${at ? '' : 'disabled'}></button>
     <button class="story-zone next" data-act="story-next" aria-label="Next" ${s.last ? 'disabled' : ''}></button>
     <div class="story-page" aria-live="polite"><div class="read-label">${esc(s.label)}</div>
-      <div class="story-value" style="--fit:${Math.min(40, 178 / String(s.value).length).toFixed(1)}vw">${esc(s.value)}${s.unit ? `<small>${esc(s.unit)}</small>` : ''}</div>
+      <div class="story-value" style="--fit:${Math.min(34, 142 / String(s.value).length).toFixed(1)}vw">${esc(s.value)}${s.unit ? `<small>${esc(s.unit)}</small>` : ''}</div>
       ${s.line ? `<p>${esc(s.line)}</p>` : ''}${s.last ? last : ''}</div>${s.picture}`;
+  mountRibbons(el);
 }
 
-/* The shared image is drawn on this device from totals only. */
-async function shareYear(year, withMoney) {
-  const s = yearStats(year);
-  await document.fonts?.load?.('condensed 700 120px "Mona Sans"').catch(() => {});
-  const bands = [
-    s.gym && ['gym', s.gym, 'gym sessions'], s.bjj && ['bjj', Math.round(s.hours), 'hours on the mats'],
-    s.meetings && ['career', s.meetings, 'Gartner meetings'], withMoney && s.incomes.length && ['money', gbp(s.income, true), 'take-home'],
-    s.wins.length && ['life', s.wins.length, 'wins banked'],
-  ].filter(Boolean);
+/* Shared images are drawn on this device from totals only. */
+function shareCanvas(w, h, glow) {
   const canvas = document.createElement('canvas');
-  canvas.width = 1080; canvas.height = 1920;
-  const c = canvas.getContext('2d'), top = 470, each = (1920 - top) / Math.max(1, bands.length);
-  c.fillStyle = '#14161c'; c.fillRect(0, 0, 1080, 1920);
-  c.fillStyle = '#fff'; c.textBaseline = 'alphabetic';
-  c.font = '600 40px "Mona Sans", sans-serif'; c.fillText(userName() + '’s year', 72, 150);
-  c.font = 'condensed 760 270px "Mona Sans", sans-serif'; c.fillText(String(year), 60, 390);
-  bands.forEach(([room, value, label], i) => {
-    const y = top + i * each;
-    c.fillStyle = ROOM_HEX[room]; c.fillRect(0, y, 1080, each + 1);
-    c.fillStyle = '#fff';
-    const size = Math.min(230, each * .72);
-    c.font = `condensed 740 ${size}px "Mona Sans", sans-serif`;
-    c.fillText(String(value), 66, y + each / 2 + size * .36);
-    const w = c.measureText(String(value)).width;
-    c.font = '560 46px "Mona Sans", sans-serif'; c.globalAlpha = .82;
-    c.fillText(label, Math.min(66 + w + 30, 1040 - c.measureText(label).width), y + each / 2 + size * .36);
-    c.globalAlpha = 1;
-  });
+  canvas.width = w; canvas.height = h;
+  const c = canvas.getContext('2d'), g = c.createRadialGradient(w * .85, -80, 0, w * .85, -80, h * .8);
+  c.fillStyle = '#05070f'; c.fillRect(0, 0, w, h);
+  g.addColorStop(0, glow); g.addColorStop(1, 'rgba(5,7,15,0)');
+  c.fillStyle = g; c.fillRect(0, 0, w, h);
+  c.textBaseline = 'alphabetic';
+  return { canvas, c, text(value, x, y, size, { weight = 400, color = '#eef2ff', align = 'left', wide = false } = {}) {
+    // A browser that cannot widen canvas text ignores the second line.
+    c.font = `${weight} ${size}px "Mona Sans", sans-serif`;
+    if (wide) c.font = `semi-expanded ${weight} ${size}px "Mona Sans", sans-serif`;
+    c.fillStyle = color; c.textAlign = align; c.fillText(String(value), x, y);
+    return c.measureText(String(value)).width;
+  } };
+}
+/* Blurs a small canvas by hand, because not every phone can filter one. */
+function softened(el, r = 6) {
+  const { width: w, height: h } = el, x = el.getContext('2d'), image = x.getImageData(0, 0, w, h), px = image.data, n = w * h;
+  const plane = [0, 1, 2, 3].map(k => Float32Array.from({ length: n }, (_, i) => k === 3 ? px[i * 4 + 3] : px[i * 4 + k] * px[i * 4 + 3] / 255));
+  const line = (p, start, step, count) => {
+    const out = rbBlur(rbBlur(Float32Array.from({ length: count }, (_, i) => p[start + i * step]), r), r);
+    for (let i = 0; i < count; i++) p[start + i * step] = out[i];
+  };
+  for (const p of plane) {
+    for (let y = 0; y < h; y++) line(p, y * w, 1, w);
+    for (let i = 0; i < w; i++) line(p, i, w, h);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = plane[3][i];
+    for (let k = 0; k < 3; k++) px[i * 4 + k] = a ? plane[k][i] * 255 / a : 0;
+    px[i * 4 + 3] = a;
+  }
+  x.putImageData(image, 0, 0);
+  return el;
+}
+function shareRibbon(c, values, { x = 0, y, w, h, tint, thick = 90, left = 0, right = 0 }) {
+  const shape = ribbonShape(values, { w: w / 2, h: h / 2, top: thick / 4 + 4, bottom: thick / 4 + 4, thick: thick / 2, left: left / 2, right: right / 2 });
+  c.save(); c.translate(x, y);
+  const layer = (scale, room = 0) => {
+    const el = document.createElement('canvas');
+    el.width = w / 2 * scale; el.height = (h / 2 + room * 2) * scale;
+    paintRibbon(el.getContext('2d'), shape, { scale, tint, dy: room });
+    return el;
+  };
+  c.imageSmoothingQuality = 'high'; c.globalAlpha = .55;
+  c.drawImage(softened(layer(.2, 70)), 0, 40 - 140, w, h + 280);
+  c.globalAlpha = 1;
+  c.drawImage(layer(4), 0, 0, w, h);
+  c.restore();
+}
+async function sendImage(canvas, name, title) {
   const blob = await new Promise(done => canvas.toBlob(done, 'image/png'));
-  const name = 'my-' + year + '.png';
   try {
     const file = new File([blob], name, { type: 'image/png' });
-    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'My ' + year }); return; }
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title }); return; }
   } catch (e) { if (e?.name === 'AbortError') return; }
   const url = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   toast('Image saved');
+}
+const shareFonts = () => Promise.all([400, 560].map(w => document.fonts?.load?.(`semi-expanded ${w} 80px "Mona Sans"`))).catch(() => {});
+async function shareYear(year, withMoney) {
+  const s = yearStats(year);
+  await shareFonts();
+  const rows = [
+    s.gym && [s.gym, 'gym sessions', 'gym'], s.bjj && [Math.round(s.hours), 'hours on the mats', 'bjj'],
+    s.meetings && [s.meetings, 'Gartner meetings', 'career'], withMoney && s.incomes.length && [gbp(s.income, true), 'take-home', 'money'],
+    s.wins.length && [s.wins.length, 'wins', 'life'],
+  ].filter(Boolean);
+  const { canvas, c, text } = shareCanvas(1080, 1920, '#1b2a66');
+  text(userName() + '’s year', 84, 190, 44, { weight: 560, color: '#aab5d6' });
+  text(year, 72, 430, 260, { wide: true });
+  shareRibbon(c, ACROSS, { y: 480, w: 1080, h: 480, tint: acrossAreas, thick: 170 });
+  const each = Math.min(190, 760 / Math.max(1, rows.length)), top = 1800 - each * (rows.length - 1);
+  rows.forEach(([value, label, room], i) => {
+    const y = top + i * each;
+    c.fillStyle = 'rgba(170,190,255,.14)'; if (i) c.fillRect(84, y - each * .62, 912, 2);
+    c.fillStyle = TINTS[ROOM_TINT[room]][2]; c.beginPath(); c.arc(96, y - 14, 11, 0, 7); c.fill();
+    text(label, 136, y, 42, { weight: 460, color: '#aab5d6' });
+    text(value, 996, y + 12, 92, { wide: true, align: 'right' });
+  });
+  await sendImage(canvas, 'my-' + year + '.png', 'My ' + year);
+}
+async function shareWeek(ws) {
+  const w = weekScore(ws), run = Array.from({ length: 12 }, (_, i) => weekScore(addWeeks(ws, i - 11)).score), t = w.targets;
+  await shareFonts();
+  const days = Array.from({ length: 7 }, (_, i) => { const a = localMidnight(ws, i), b = localMidnight(ws, i + 1); return { gym: gymIn(a, b).length, bjj: bjjIn(a, b).length }; });
+  const { canvas, c, text } = shareCanvas(1080, 1350, '#1b2a66');
+  text(weekLabel(ws), 84, 160, 44, { weight: 560, color: '#aab5d6' });
+  const wide = text(w.score, 74, 400, 260, { wide: true });
+  text('/ 100', 74 + wide + 28, 400, 52, { weight: 460, color: '#aab5d6' });
+  shareRibbon(c, run, { y: 440, w: 1080, h: 360, tint: 'ice', thick: 110, left: 60, right: 60 });
+  days.forEach((d, i) => {
+    const x = 84 + i * 132, fill = d.gym && d.bjj ? ['ember', 'violet'] : d.gym ? ['ember', 'ember'] : d.bjj ? ['violet', 'violet'] : null;
+    c.beginPath(); c.roundRect(x, 870, 120, 120, 34);
+    if (fill) { const g = c.createLinearGradient(x, 870, x + 120, 990); g.addColorStop(0, TINTS[fill[0]][3]); g.addColorStop(fill[0] === fill[1] ? 1 : .5, TINTS[fill[0]][2]); if (fill[0] !== fill[1]) { g.addColorStop(.5, TINTS[fill[1]][2]); g.addColorStop(1, TINTS[fill[1]][3]); } c.fillStyle = g; }
+    else c.fillStyle = 'rgba(160,180,255,.1)';
+    c.fill();
+    text('MTWTFSS'[i], x + 60, 1040, 32, { weight: 520, color: '#7f8bb0', align: 'center' });
+  });
+  const cells = [['Gym', w.counts.gym + (t.gym ? '/' + t.gym : '')], ['BJJ', w.counts.bjj + (t.bjj ? '/' + t.bjj : '')], ['Week score', w.score]].slice(0, 2);
+  cells.push(['Training days', days.filter(d => d.gym || d.bjj).length]);
+  cells.forEach(([label, value], i) => { text(label, 84 + i * 310, 1150, 36, { weight: 460, color: '#aab5d6' }); text(value, 80 + i * 310, 1248, 96, { wide: true }); });
+  await sendImage(canvas, 'week-' + dayKey(ws) + '.png', 'My week');
 }
 
 function registerYear() {
@@ -300,6 +375,7 @@ function registerYear() {
     'story-next': () => moveStory(1),
     'story-back': () => moveStory(-1),
     'story-plan': el => { const year = Number(el.dataset.year); closeStory(); openPlan(year); },
+    'share-week': el => shareWeek(Number(el.dataset.ws)),
     'share-year': el => shareYear(Number(el.dataset.year), !!document.getElementById('share-money')?.checked),
   });
   let from = null;

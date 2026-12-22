@@ -8,7 +8,7 @@ import { loadApp } from './harness.mjs';
 // remain local calendar dates, including on clock-change weekends.
 function training(){
   const app = loadApp({}, new Date(2026, 9, 26, 16).getTime());
-  for (const name of ['year','icons','ui','field','screens','sheets','calendar','training']) {
+  for (const name of ['year','icons','ui','ribbon','field','screens','sheets','calendar','training']) {
     const url = new URL('../js/' + name + '.js', import.meta.url);
     vm.runInContext(fs.readFileSync(url,'utf8'), app.ctx, {filename:url.pathname});
   }

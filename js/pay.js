@@ -26,8 +26,8 @@ function meetingStep(mk, n = meetingsInMonth(mk)) {
   return `<div class="meeting-step">${button(-1)}<output aria-label="Meetings for ${mkLabel(mk)}">${n}</output>${button(1)}</div>`;
 }
 
-/* Every meeting is one mark. The tall ones are where the payout steps up,
-   so dragging past them answers "what if I book more?" */
+/* The ribbon climbs where the payout steps up. Past today it turns to glass,
+   so dragging along it answers "what if I book more?" */
 function gartnerLadder(g) {
   const n = Math.max(g.maxMeetings, g.count), days = capitalWorkdays(Date.now(), quarterBounds(g.key).end);
   const steps = Object.fromEntries(g.steps.map(s => [s.meetings, s]));
@@ -37,10 +37,10 @@ function gartnerLadder(g) {
     const pay = payoutPct(at*100/g.qTarget), more = at-g.count;
     const line = more <= 0 ? `You are past this. ${pay ? pay+'% payout from here.' : 'No bonus below 100%.'}` :
       `${pay ? pay+'% payout' : 'No bonus yet'}, ${q.netGain > 0 ? gbp2(q.netGain)+' more than now' : 'same as now'}. ${more} more ${more===1?'meeting':'meetings'} in ${plural(days,'weekday')}.`;
-    return {value: step ? 100 : at <= g.count ? 62 : 44, hit: at <= g.count, flag: step ? step.pay+'%' : '', name: at+' meetings', text: gbp2(net)+'. '+line,
+    return {value: pay, hit: at <= g.count, ghost: at > g.count, flag: step ? step.pay+'%' : '', name: at+' meetings', text: gbp2(net)+'. '+line,
       read:{label:`If you finish on ${at}`, value:gbp2(net), line}};
   });
-  return skyline('ladder', items, {now: Math.max(0, g.count-1), quiet:true, kind:'ladder', max:100, label:'What a different number of meetings would pay'});
+  return skyline('ladder', items, {now: Math.max(0, g.count-1), kind:'ladder', max:150, thick:34, top:52, bottom:38, label:'What a different number of meetings would pay'});
 }
 function gartnerView() {
   const g = gartnerNow(), mk = monthKey(Date.now()), q = capitalQuarter();
@@ -48,7 +48,7 @@ function gartnerView() {
   let h = roomField({
     top: moneyPivot(),
     read: {label:`${g.label} bonus, paid ${mkLong(g.payMonth)}`, value:gbp2(g.takeHome), line},
-    picture: gartnerLadder(g), axis:`<p class="field-note">Drag across the marks to see what more meetings would pay.</p>`,
+    picture: gartnerLadder(g), axis:`<p class="field-note">Each dot is a meeting. Drag along to see what more would pay.</p>`,
   });
   h += '<div class="content">' + card('Meetings',g.monthly.map(m=>`<div class="meeting-line">
     <button data-act="open-month" data-month="${m.mk}"><b>${mkLong(m.mk).split(' ')[0]}</b>

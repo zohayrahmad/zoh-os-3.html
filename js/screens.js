@@ -1,7 +1,7 @@
-/* Screens. Each one opens on its room, then keeps to the few things you
+/* Screens. Each one opens on its ribbon, then keeps to the few things you
    would act on. Longer histories open in place. */
 
-const ui = { tab: 'today', train: 'gym', money: 'overview', reviewKind: 'week', reviewAnchor: Date.now(), expand: {}, winFilter: 'all' };
+const ui = { tab: 'today', train: 'gym', money: 'overview', goals: 'horizon', reviewKind: 'week', pace: null, paceKey: 'gym', reviewAnchor: Date.now(), expand: {}, winFilter: 'all' };
 
 function card(title, body, opts = {}) {
   const head = title != null ? `<div class="card-head"><h2 class="card-title">${title}</h2>${opts.right || ''}</div>` : '';
@@ -26,6 +26,7 @@ function renderTrain() {
   setRoom(ui.train);
   document.getElementById('screen-train').innerHTML = ui.train === 'gym' ? gymView() : bjjView();
 }
+const trendNote = () => '<p class="field-note">The ribbon is your four-week average. A lit dot is a week on target.</p>';
 const TRAIN_TABS = [['gym', 'Gym'], ['bjj', 'Jiu-jitsu']];
 function weekLine(n, target, word) {
   if (!target) return 'Target paused this week.';
@@ -39,7 +40,7 @@ function gymView() {
   let h = roomField({
     top: pivot('train', 'gym', TRAIN_TABS, calendarTool()),
     read: { label: 'This week', value: n, unit: 'of ' + (t.gym || '0') + ' sessions', line: weekLine(n, t.gym, 'session') },
-    picture: skyline('gym', sky, { label: 'Gym sessions by week' }), axis: skyAxis(sky),
+    picture: skyline('gym', sky, { label: 'Gym sessions by week', trend: sessionTrend('gym') }), axis: skyAxis(sky) + trendNote(),
   });
   h += '<div class="content">' + facts([['Four-week rate', trailingRate(G.sessions).toFixed(1), '/wk'], ['Target streak', str.current, 'wk', str.best > str.current ? 'best ' + str.best : ''], ['In ' + year, total, '']]);
   h += trainingLab('gym');
@@ -67,9 +68,16 @@ function gymView() {
 }
 
 /* The belt takes on blue as the estimate rises. Stripes follow the model. */
-function beltBar(be) {
+function beltBar(be, id = 'belt') {
   const stripes = [0, 1, 2, 3].map(i => `<i class="${i < be.predictedStripes ? 'on' : ''}"></i>`).join('');
-  return `<div class="belt" role="img" aria-label="White belt, ${be.pct}% of the way to blue, ${plural(be.predictedStripes, 'stripe')} predicted"><div class="belt-dye" style="--dye:${be.pct}%"></div><div class="belt-tip">${stripes}</div></div>`;
+  // White satin that has taken on blue as far as the estimate, then the black bar.
+  const tint = (x, w) => {
+    const dyed = w * .97 * be.pct / 100, tip = w - 104;
+    if (x > tip && x < tip + 78) return ['onyx'];
+    return ['pearl', 'ice', Math.max(0, Math.min(1, (dyed - x) / 34 + .5))];
+  };
+  return ribbonBox(id, { cls: 'belt', values: [.62, .3, .66, .34, .6, .42], max: 1, min: 0, top: 34, bottom: 34, thick: 62, floor: .9, gain: .7, soft: 1.4, cloth: true, tint },
+    `<span class="belt-tip" aria-hidden="true">${stripes}</span>`, `role="img" aria-label="White belt, ${be.pct}% of the way to blue, ${plural(be.predictedStripes, 'stripe')} predicted"`);
 }
 function beltDate(perWeek) {
   const { projection: p } = beltEstimate();
@@ -93,10 +101,10 @@ function bjjView() {
   });
   h += '<div class="content">';
   h += card('Your blue belt date', `<div class="belt-pace" data-belt aria-live="polite">${beltPace(Math.max(1, p.perWeekGoal))}</div>
-    <label class="slide"><span class="sr-only">Sessions a week</span><input type="range" min="1" max="6" step="1" value="${Math.max(1, Math.min(6, p.perWeekGoal))}" data-belt-pace><span class="slide-ticks" aria-hidden="true">${[1, 2, 3, 4, 5, 6].map(i => `<i>${i}</i>`).join('')}</span></label>
+    <label class="slide"><span class="sr-only">Sessions a week</span><input type="range" min="1" max="6" step="1" value="${Math.max(1, Math.min(6, p.perWeekGoal))}" style="--fill:${(Math.max(1, Math.min(6, p.perWeekGoal)) - 1) * 20}%" data-belt-pace><span class="slide-ticks" aria-hidden="true">${[1, 2, 3, 4, 5, 6].map(i => `<i>${i}</i>`).join('')}</span></label>
     <p class="note">${p.atRecent ? `You have averaged ${(p.recentHoursPerWeek / p.avgSessionHours).toFixed(1)} a week lately, which lands in ${new Date(p.atRecent).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}.` : 'No sessions in the last eight weeks.'} Dates use mat hours only. Your coach decides promotion.</p>`);
 
-  h += card('This week and back', `<div class="body-sky" data-reads><div class="read" data-read aria-live="polite">${reading({ label: 'This week', value: n, unit: 'of ' + (t.bjj || 0), line: weekLine(n, t.bjj, 'session') })}</div>${skyline('bjj', sky, { label: 'BJJ sessions by week' })}${skyAxis(sky)}</div>`,
+  h += card('Week by week', `<div class="body-sky" data-reads><div class="read" data-read aria-live="polite">${reading({ label: 'This week', value: n, unit: 'of ' + (t.bjj || 0), line: weekLine(n, t.bjj, 'session') })}</div>${skyline('bjj', sky, { label: 'BJJ sessions by week', trend: sessionTrend('bjj'), thick: 34, top: 20 })}${skyAxis(sky)}</div>${trendNote()}`,
     { right: sectionLink('lab-log-bjj', 'Log') });
 
   h += card('What the estimate counts', be.pillars.map(pl => `<div class="part"><div class="row between"><b>${pl.label}</b><span>${pl.score == null ? (pl.id === 'skill' ? 'Needs Mat Log' : 'Needs ratings') : Math.round(pl.score * 100) + '%'}</span></div><div class="part-bar"><i style="width:${(pl.score || 0) * 100}%"></i></div></div>`).join('') +
@@ -145,7 +153,7 @@ function incomeSky(ahead = 3) {
 }
 function monthAxis(items) {
   const n = items.length;
-  return `<div class="sky-axis" aria-hidden="true">${items.map((x, i) => `<span class="mid" style="left:${(100 * (i + .5) / n).toFixed(2)}%">${n > 9 ? x.tick[0] : x.tick}</span>`).join('')}</div>`;
+  return `<div class="sky-axis" aria-hidden="true">${items.map((x, i) => `<span class="mid" style="left:${spot(i, n)}">${n > 9 ? x.tick[0] : x.tick}</span>`).join('')}</div>`;
 }
 function shortGbp(n) { return n >= 1000 ? '£' + +(n / 1000).toFixed(1) + 'k' : gbp(n, true); }
 function moneyOverview() {
@@ -196,7 +204,7 @@ function portfolioPanel() {
   const M = state.money, monthly = M.monthlySave || 0;
   return card('Portfolio', `<div class="row between"><div class="big-num">${gbp(M.portfolio || 0, true)}</div><button class="btn sm ghost" data-act="portfolio">Update</button></div>
     <div class="slide-head"><span>If you put away</span><b data-save-amount>${gbp(monthly, true)}<small> a month</small></b></div>
-    <label class="slide"><span class="sr-only">Monthly amount</span><input type="range" min="0" max="${Math.max(1500, Math.ceil(monthly / 500) * 500)}" step="25" value="${monthly}" data-save></label>
+    <label class="slide"><span class="sr-only">Monthly amount</span><input type="range" min="0" max="${Math.max(1500, Math.ceil(monthly / 500) * 500)}" step="25" value="${monthly}" style="--fill:${100 * monthly / Math.max(1500, Math.ceil(monthly / 500) * 500)}%" data-save></label>
     <div data-save-dates aria-live="polite">${portfolioDates(monthly)}</div><p class="note">Contributions only, with no growth assumed. Vector remembers the amount.</p>`);
 }
 
@@ -257,11 +265,11 @@ function renderReview() {
   const goTo = item => { ui.reviewAnchor = Math.min(item.start + DAY, Date.now()); render(); };
   el.innerHTML = roomField({
     top: pivot('review', kind, REVIEW_TABS), read: { ...view.items[at].read, act: periodStep(isNow) },
-    picture: skyline('review', view.items, { now: at, max: view.max, label: 'Choose a ' + kind, pick: goTo }), axis: kind === 'week' ? skyAxis(view.items, view.items.at(-1).start === weekStartTs() ? 'Now' : '') : monthAxis(view.items),
+    picture: skyline('review', view.items, { now: at, max: view.max, label: 'Choose a ' + kind, pick: goTo, thick: 40 }), axis: kind === 'week' ? skyAxis(view.items, view.items.at(-1).start === weekStartTs() ? 'Now' : '') : monthAxis(view.items),
   }) + '<div class="content">' + { week: weekReview, month: monthReview, quarter: quarterReview }[kind](range, isNow) + '</div>';
 }
 function weekSky(at) {
-  return { max: 100, items: skyWeeks(at).map(ws => {
+  return { max: 100, items: skyWeeks(at, 16).map(ws => {
     const w = weekScore(ws), c = w.counts;
     const line = [c.gym && c.gym + ' gym', c.bjj && c.bjj + ' BJJ', c.closes && plural(c.closes, 'close')].filter(Boolean).join(', ') || 'Nothing logged';
     return { start: ws, value: w.score, hit: w.score >= 80, tick: weekTick(ws), name: weekName(ws), text: w.score + ' of 100. ' + line, read: { label: weekName(ws), value: w.score, unit: '/ 100', line: line + (ws === weekStartTs() ? ' so far.' : '.') } };
@@ -302,8 +310,8 @@ function weekReview(range, isNow) {
   let h = `<section class="card cta ${done ? 'done' : ''}"><div><h2>${done ? 'Reviewed ' + fmtDay(rv.completedAt).toLowerCase() : isNow && due && due.ws !== range.start ? 'Last week needs a review' : isNow ? 'Review this week' : weekName(range.start) === 'Last week' ? 'Review last week' : 'Review ' + weekLabel(range.start)}</h2>
     <p class="note">${done ? [rv.win && 'Win: ' + esc(rv.win), rv.lesson && 'Next time: ' + esc(rv.lesson)].filter(Boolean).join('<br>') || 'Targets are set.' : 'Three short steps: the numbers, what happened, next week’s targets.'}${streak > 1 ? ` ${streak} weeks in a row.` : ''}</p></div>
     <button class="btn ${done ? 'line' : ''}" data-act="review" data-ws="${ws}">${done ? 'Edit' : 'Start review'}</button></section>`;
-  h += card('Against your plan', compareTable('week', ui.reviewAnchor) + (targetsFor(range.start).focus ? `<p class="board-focus mt12"><b>Focus was</b> ${esc(targetsFor(range.start).focus)}</p>` : ''));
-  h += reflectionPanel(range) + reviewExecution(range) + insightPanel('review');
+  h += card('Against your plan', compareTable('week', ui.reviewAnchor) + (targetsFor(range.start).focus ? `<p class="board-focus mt12"><b>Focus was</b> ${esc(targetsFor(range.start).focus)}</p>` : ''), { right: sectionLink('share-week', 'Share', `data-ws="${range.start}"`) });
+  h += bestWeeksPanel(range) + reflectionPanel(range) + reviewExecution(range) + insightPanel('review');
   const past = Object.entries(state.reviews).filter(([, r]) => r.completedAt).sort((a, b) => b[0].localeCompare(a[0])), hits = planHitHistory(8);
   if (past.length) h += card('Past reviews', (hits.length ? `<p class="note">You hit ${Math.round(sum(hits, x => x.hit) / sum(hits, x => x.total) * 100)}% of the targets you set over ${plural(hits.length, 'reviewed week')}.</p>` : '') +
     moreList('reviews', past, 3, ([k, r]) => `<button class="past" data-act="review" data-ws="${weekStartTs(isoToTs(k))}"><span class="row between"><b>${weekLabel(weekStartTs(isoToTs(k)))}</b><small>${weekScore(weekStartTs(isoToTs(k))).score} / 100</small></span>${r.win ? `<span>${esc(r.win)}</span>` : ''}${r.lesson ? `<small>${esc(r.lesson)}</small>` : ''}</button>`));
@@ -331,13 +339,14 @@ function quarterReview(range) {
 function yearView() {
   const years = yearsLogged(), year = years.includes(ui.reviewYear) ? ui.reviewYear : recapSeason()?.year ?? years[0], s = yearStats(year), next = yearNow() + 1;
   const nav = `<span class="read-step"><button data-act="review-year" data-year="${year - 1}" aria-label="Previous year" ${years.includes(year - 1) ? '' : 'disabled'}>${icon('left')}</button><button data-act="review-year" data-year="${year + 1}" aria-label="Next year" ${years.includes(year + 1) ? '' : 'disabled'}>${icon('right')}</button></span>`;
-  const weeks = yearWeekSky(year, (a, b) => [...gymIn(a, b), ...bjjIn(a, b)]);
+  const all = yearWeekSky(year, (a, b) => [...gymIn(a, b), ...bjjIn(a, b)]), weeks = year === yearNow() ? all.slice(0, Math.max(6, Math.floor((weekStartTs() - weekStartTs(yearBounds(year).start)) / (7 * DAY) + 1.5))) : all;
   const start = weekStartTs(yearBounds(year).start);
   const items = weeks.map((v, i) => { const ws = addWeeks(start, i); return { start: ws, value: v, tick: weekTick(ws), name: weekLabel(ws), text: plural(v, 'session'), read: { label: weekLabel(ws), value: v, unit: v === 1 ? 'session' : 'sessions', line: ws > Date.now() ? 'Still to come.' : `Week score ${weekScore(ws).score}.` } }; });
   let h = roomField({ top: pivot('review', 'year', REVIEW_TABS), read: { label: year === yearNow() ? year + ' so far' : String(year), value: s.gym + s.bjj, unit: 'sessions', line: `Trained on ${s.days} days across ${plural(s.weeks, 'week')}.`, act: nav },
-    picture: skyline('year', items, { quiet: true, label: 'Training by week' }), axis: skyAxis(items, '') });
+    picture: skyline('year', items, { quiet: true, label: 'Training by week', trend: rolling(weeks), beads: false, tint: acrossAreas, bottom: 26 }), axis: skyAxis(items, '') });
   h += `<div class="content"><button class="btn block play" data-act="story" data-year="${year}">${icon('play')}Play your ${year}</button>`;
   h += card(planFor(year) ? 'Against your targets' : 'Totals', yearTiles(year), { right: sectionLink('plan', planFor(year) ? 'Edit' : 'Set targets', `data-year="${year}"`) });
+  h += yearMap(year);
   if (recapSeason() || planFor(next)) h += card(String(next), planFor(next) ? `<div class="plan-chips">${Object.entries(YEAR_KEYS).filter(([k]) => planFor(next)[k]).map(([k, m]) => `<div data-room="${m.room}"><b>${m.money ? gbp(planFor(next)[k]) : planFor(next)[k]}</b><span>${m.money ? 'Pay' : m.short}</span></div>`).join('')}</div>` : `<p class="note">Give next year four numbers now. Vector tracks the pace from 1 January.</p>`, { right: sectionLink('plan', planFor(next) ? 'Edit' : 'Set targets', `data-year="${next}"`) });
   const high = [s.best && ['Best week', weekLabel(s.best.ws), s.best.score + ' / 100', `data-act="review-week" data-ws="${s.best.ws}"`], s.gymMonth && ['Biggest gym month', mkLong(s.gymMonth[0]), plural(s.gymMonth[1], 'session'), `data-act="goto-month" data-mk="${s.gymMonth[0]}"`],
     s.bestMeetings?.n && ['Most meetings', mkLong(s.bestMeetings.mk), s.bestMeetings.n, `data-act="goto-month" data-mk="${s.bestMeetings.mk}"`], s.bestIncome && ['Best pay', mkLong(s.bestIncome.mk), gbp(s.bestIncome.amount, true), `data-act="goto-month" data-mk="${s.bestIncome.mk}"`],

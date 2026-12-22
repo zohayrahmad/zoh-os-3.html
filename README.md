@@ -6,14 +6,15 @@ A private, local-first app for training, work, money and goals. It has no accoun
 
 ## How it is organised
 
-Every area is a room with one colour: gym is vermilion, jiu-jitsu violet, Gartner blue, money green, goals raspberry and review teal. The colour fills the top of the screen with one number and one picture of the records behind it. Drag along the picture to move through time.
+Every chart is one strip of folded satin, the same material as the logo, drawn from the records. It shows its lit face where the numbers rise and its shaded face where they fall. What has not happened yet turns to glass. Drag along it to move through time. The five areas keep one satin each: gym ember, jiu-jitsu violet, Gartner blue, money jade and goals rose.
 
-- **Today** opens in the colour of whatever needs you most. Swipe for the next suggestion. The week board underneath logs as well as shows: tap an empty square to log that day, or a filled one to open it.
+- **Today** opens with the week score against the usual score by the same weekday, then one suggestion. **Within reach** lists records that are close enough to finish soon. The week board logs as well as shows. **Arrange Today** hides and reorders the parts.
 - **Quick log** takes one-tap splits, plain sentences (“legs and core yesterday, 4 out of 5”) or a form. One-tap logs ask for a rating in the same toast.
 - **Train** has the gym rotation and the blue belt estimate, with a slider that turns sessions per week into a date.
-- **Money** shows pay ahead (including the Gartner award in its pay month), and a ladder with one mark per meeting. Drag past your count to see what more meetings would pay.
-- **Goals** can be connected to the logs in one go.
-- **Review** covers the week, month, quarter and year. The year view plays a recap, draws an image to share, and holds yearly targets with pace.
+- **Money** shows pay ahead (including the Gartner award in its pay month), and a payout ribbon with one dot per meeting. Drag past your count to see what more meetings would pay.
+- **Goals** opens on **Horizon**, which dates the next milestones from the pace of recent weeks. Its sliders ask what a different pace would do and change nothing until you keep it. Goals can be connected to the logs in one go.
+- **Review** covers the week, month, quarter and year. The week compares your best weeks with the rest and draws an image to share. The year maps every day, plays a recap, and holds yearly targets with pace.
+- **Search** opens any day by date, such as “12 October”.
 
 ## Run locally
 
@@ -29,7 +30,7 @@ Use a consistent browser, profile and address. The port is part of the storage o
 
 - Download a JSON backup from the current installation and store it **outside** all shared or served folders. Keep the old copy until you have verified the new one.
 - Open **Backups → Restore backup** and check the totals. Restore replaces this browser's workspace. Use **Recover previous data** to inspect and restore an available safety copy. Export before switching browsers or installations.
-- Vector keeps the `zoh-os-v3` key. When upgrading an older schema on the same origin it validates the old data and saves the original string at `zoh-os-v3_pre_v5` before upgrading. Replacements keep a rolling copy at `zoh-os-v3_before_restore`. The internal schema stays compatible with the previous release. Vector adds optional measures to goals and supports experiments, preferences, yearly targets (`plans`) and a monthly saving amount (`money.monthlySave`). Copies that predate a field ignore it. Saved tasks remain in the export for recovery. Leave old tabs closed during migration. Older clients can overwrite fields they do not understand.
+- Vector keeps the `zoh-os-v3` key. When upgrading an older schema on the same origin it validates the old data and saves the original string at `zoh-os-v3_pre_v5` before upgrading. Replacements keep a rolling copy at `zoh-os-v3_before_restore`. The internal schema stays compatible with the previous release. Vector adds optional measures to goals and supports experiments, preferences, yearly targets (`plans`), a monthly saving amount (`money.monthlySave`) and the order of Today (`settings.today`). Copies that predate a field ignore it. Saved tasks remain in the export for recovery. Leave old tabs closed during migration. Older clients can overwrite fields they do not understand.
 - Storage and JSON exports are unencrypted. Anyone with access to the browser profile or scripts served at the same origin could read them. Use a dedicated trusted origin. Avoid private windows for ongoing use. Clearing site data removes local safety copies too.
 - On a storage error, preserve an export first. Resolve permission or capacity issues, close other tabs and reload. A stale tab cannot automatically merge changes. To revert the application, serve a trusted copy of the original on a separate origin and restore a matching original backup there.
 
@@ -43,12 +44,15 @@ The clean project is independent of the private transfer. A personal starter cop
 
 | Area | Responsibility |
 | --- | --- |
-| `index.html`, `css/app.css` | Shell, colour tokens, rooms, component states and both themes |
+| `index.html`, `css/app.css` | Shell, colour tokens, component states and both themes |
 | `js/store.js` | Record validation, date utilities, migration, writes, conflict detection and recovery |
 | `js/model.js`, `js/belt.js` | Targets, score, comparisons, forecasts and Mat Log calculations |
-| `js/field.js` | The room field, readings and the skyline you drag along |
-| `js/year.js` | Yearly totals, targets and pace, the recap and its image |
-| `js/pay.js`, `js/capital.js` | Take-home history, the meeting ladder, milestone pay, payroll estimates and sales comparisons |
+| `js/ribbon.js` | The satin ribbon: its geometry, shading and motion |
+| `js/field.js` | Readings and the ribbon you drag along |
+| `js/horizon.js` | Milestone dates, pace sliders and Within reach |
+| `js/days.js` | One day in full, and the map of the year |
+| `js/year.js` | Yearly totals, targets and pace, the recap and the images to share |
+| `js/pay.js`, `js/capital.js` | Take-home history, the payout ribbon, milestone pay, payroll estimates and sales comparisons |
 | `js/calendar.js` | Training month, weekly totals and date selection |
 | `js/screens.js`, `js/sheets.js` | Train, Money and Review screens, settings and logging forms |
 | `js/today.js`, `js/signals.js`, `js/insights.js` | Suggestions, the week board, check-ins, pace comparisons and patterns |
@@ -73,4 +77,4 @@ The browser suite starts a loopback server on an unused port and creates isolate
 
 ## Credits
 
-Mona Sans and the Lucide icon subset are served locally. Their licence files are in `assets/`. The body map, belt and charts are drawn from recorded values.
+Mona Sans and the Lucide icon subset are served locally. Their licence files are in `assets/`. The body map, belt and ribbons are drawn from recorded values.

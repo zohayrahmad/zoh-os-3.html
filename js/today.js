@@ -63,8 +63,8 @@ function saveCheckin(){
 
 
 /* ---------- the call ----------
-   Today opens on one suggestion, in the colour of the area it belongs to.
-   Swiping moves through the rest and the room changes with it. */
+   One suggestion at a time, on glass in front of the ribbon. Swiping moves
+   through the rest. */
 let briefIndex=0, briefItems=[], callSleep=null;
 function callRoom(a){
   const act=String(a.action||'');
@@ -88,17 +88,15 @@ function callControls(a){
 function callHTML(){
   const count=briefItems.length, a=briefItems[briefIndex%count];
   const inline=callControls(a), later=!a.persistent&&!['welcome','recap'].includes(a.key);
-  return `<div class="call-body" aria-live="polite"><div class="read-label">${esc(a.topic)}</div>
+  return `<div class="call-body" aria-live="polite"><div class="call-topic"><i></i>${esc(a.topic)}
+    ${count>1?`<span class="call-nav"><button aria-label="Previous suggestion" data-act="brief-move" data-dir="-1">${icon('left')}</button><span aria-label="Suggestion ${briefIndex+1} of ${count}">${briefIndex+1} of ${count}</span><button aria-label="Next suggestion" data-act="brief-move" data-dir="1">${icon('right')}</button></span>`:''}</div>
     <h1>${esc(a.title)}</h1><p>${esc(a.detail)}</p></div>
-    ${inline||`<button class="call-go" data-act="${esc(a.action)}" data-id="${esc(a.id)}">${esc(a.label)}${icon('arrow-right')}</button>`}
-    <div class="call-foot">${later?'<button data-act="brief-skip">Not today</button>':''}${a.key==='welcome'?'':'<button data-act="brief-why">Why this?</button>'}
-    ${count>1?`<span class="call-nav"><button aria-label="Previous suggestion" data-act="brief-move" data-dir="-1">${icon('left')}</button><span aria-label="Suggestion ${briefIndex+1} of ${count}">${briefItems.map((_,i)=>`<i class="${i===briefIndex?'on':''}"></i>`).join('')}</span><button aria-label="Next suggestion" data-act="brief-move" data-dir="1">${icon('right')}</button></span>`:''}</div>`;
+    ${inline||`<button class="btn block" data-act="${esc(a.action)}" data-id="${esc(a.id)}">${esc(a.label)}</button>`}
+    ${later||a.key!=='welcome'?`<div class="call-foot">${later?'<button data-act="brief-skip">Not today</button>':''}${a.key==='welcome'?'':'<button data-act="brief-why">Why this?</button>'}</div>`:''}`;
 }
 function showCall(){
-  const a=briefItems[briefIndex%briefItems.length];
-  setRoom(callRoom(a));
-  const el=document.getElementById('call');
-  if(el)el.innerHTML=callHTML();
+  const a=briefItems[briefIndex%briefItems.length], el=document.getElementById('call');
+  if(el){el.dataset.room=callRoom(a);el.innerHTML=callHTML();}
 }
 function briefPrefs(){
   const pref=state.settings.brief||{mode:'auto'};
@@ -169,7 +167,7 @@ function pipRow({room,label,go,n,goal,act,name}){
     <span class="board-count ${goal&&n>=goal?'met':''}"><b>${n}</b>${goal?'/'+goal:''}</span></div>`;
 }
 function weekBoard(){
-  const days=boardDays(), ws=weekStartTs(), t=targetsFor(ws), g=gartnerNow(), w=weekScore(ws);
+  const days=boardDays(), ws=weekStartTs(), t=targetsFor(ws), g=gartnerNow(), closes=weekCounts(ws).closes;
   const sleepy=days.some(d=>state.checkins[d.key]?.sleep!=null)||Object.keys(state.checkins).some(d=>d>=dayKey(localMidnight(Date.now(),-30)));
   const sleep=sleepy?`<div class="board-row" data-room="rest"><button class="board-name" data-act="debrief">Sleep</button>${days.map(d=>{
     const c=state.checkins[d.key];
@@ -180,8 +178,8 @@ function weekBoard(){
   return card('This week',`${focus}<div class="board"><div class="board-row head" aria-hidden="true"><span></span>${days.map(d=>`<span class="${d.today?'today':''}">${d.name[0]}</span>`).join('')}<span></span></div>
     ${boardRow('gym','Gym',days,t.gym)}${boardRow('bjj','BJJ',days,t.bjj)}${sleep}
     ${pipRow({room:'career',label:'Meetings<small>'+MONTHS[new Date().getMonth()]+'</small>',go:'goto:money:gartner',n:g.monthCount,goal:g.target,act:'quick-meeting',name:'Add one meeting this month'})}
-    ${state.sales.active?pipRow({room:'money',label:'Closes',go:'goto:money:sales',n:w.counts.closes,goal:t.closes??1,act:'log:close',name:'Log a close'}):''}</div>`,
-    {cls:'board-card',right:`<button class="card-link" data-act="score-info">${w.score}<small> / 100</small>${icon('right')}</button>`});
+    ${state.sales.active?pipRow({room:'money',label:'Closes',go:'goto:money:sales',n:closes,goal:t.closes??1,act:'log:close',name:'Log a close'}):''}</div>`,
+    {cls:'board-card',right:sectionLink('calendar','Calendar')});
 }
 function yearCard(){
   const year=yearNow(), pace=planFor(year);
@@ -194,16 +192,65 @@ function handoffSheet(){
     <button class="btn block mt16" data-act="copy-week">Copy summary</button>`;
 }
 
+/* ---------- the week score ----------
+   Every week is measured at the same weekday as today, so a Tuesday is
+   compared with other Tuesdays and the line never drops just because a new
+   week began. */
+function paceSky(n=14){
+  const ws=weekStartTs(), day=new Date().getDay()||7, name=new Date().toLocaleDateString('en-GB',{weekday:'long'});
+  const first=weekStartTs(monthBounds(firstDataMonth()).start), count=Math.max(6,Math.min(n,Math.round((ws-first)/(7*DAY))+1));
+  return Array.from({length:count},(_,i)=>{
+    const at=addWeeks(ws,i-count+1), then=weekScore(at,day), full=weekScore(at), c=full.counts, now=at===ws;
+    const did=[c.gym&&c.gym+' gym',c.bjj&&c.bjj+' BJJ',c.closes&&plural(c.closes,'close')].filter(Boolean).join(', ')||'nothing logged';
+    return {ws:at,home:now,value:then.score,hit:full.score>=80,tick:weekTick(at),name:weekName(at),text:`${then.score} of 100 by ${name}`,
+      read:{label:`${weekName(at)}, by ${name}`,value:then.score,unit:'/ 100',line:day===7?`Finished with ${did}.`:`Finished on ${full.score} with ${did}.`}};
+  });
+}
+function todayHero(){
+  const items=paceSky(), now=items.at(-1).value, past=items.slice(0,-1).slice(-8).map(x=>x.value), usual=past.length>=3?Math.round(sum(past)/past.length):null;
+  const name=new Date().toLocaleDateString('en-GB',{weekday:'long'}), gap=usual==null?0:now-usual;
+  const empty=!now&&!past.some(Boolean);
+  const line=empty?'Log a session or a meeting and your week starts here.':usual==null?'Your score builds as you log.':Math.abs(gap)<=2?`Right on your usual pace for a ${name}.`:`${Math.abs(gap)} ${gap>0?'ahead of':'behind'} your usual ${name}.`;
+  return roomField({cls:'today-hero',
+    read:{label:'This week so far',value:now,unit:'/ 100',line,act:'<button class="read-act" data-act="score-info">Breakdown</button>'},
+    picture:skyline('pace',items,{label:'Week score at this point in the week',max:Math.max(50,...items.map(x=>x.value))*1.04,tint:'ice',thick:44,top:30,bottom:30,beads:false}),
+  });
+}
+
+/* ---------- arranging Today ---------- */
+const TODAY_PARTS={reach:'Within reach',board:'This week',year:'The year',lately:'Lately'};
+function todayLayout(){
+  const p=state.settings.today||{}, known=Object.keys(TODAY_PARTS);
+  const order=[...new Set([...(p.order||[]).filter(k=>known.includes(k)),...known])];
+  return {order,hidden:new Set((p.hidden||[]).filter(k=>known.includes(k)))};
+}
+function saveLayout(order,hidden){
+  state.settings.today={order,hidden:[...hidden]};
+  if(saveState()){render();rerenderSheet();}
+}
+function arrangeSheet(){
+  const {order,hidden}=todayLayout();
+  return sheetHead('Arrange Today')+`<p class="note">Your score and the suggestion stay at the top. Hide what you don’t use and move the rest.</p>
+    <div class="arrange mt12">${order.map((k,i)=>`<div class="arrange-row ${hidden.has(k)?'off':''}"><span class="grow"><b>${TODAY_PARTS[k]}</b></span>
+      <button data-act="arrange-move" data-id="${k}" data-d="-1" aria-label="Move ${TODAY_PARTS[k]} up" ${i?'':'disabled'}>${icon('chevron-up')}</button>
+      <button data-act="arrange-move" data-id="${k}" data-d="1" aria-label="Move ${TODAY_PARTS[k]} down" ${i<order.length-1?'':'disabled'}>${icon('chevron-down')}</button>
+      ${draftSwitch(k,'Show '+TODAY_PARTS[k],!hidden.has(k),'arrange-show')}</div>`).join('')}</div>
+    <button class="btn block mt16" data-act="sheet-close">Done</button>`;
+}
+
 function renderToday(){
   briefItems=rankedBrief(); briefIndex=0;
   const past=Object.entries(state.checkins).sort((a,b)=>b[0].localeCompare(a[0])).map(([,c])=>c.sleep).filter(Number.isFinite).slice(0,7).sort((a,b)=>a-b);
   callSleep=past.length?Math.round(past[Math.floor(past.length/2)]*2)/2:7.5;
-  setRoom(callRoom(briefItems[0]));
-  const empty=isEmptyState();
-  document.getElementById('screen-today').innerHTML=`<section class="room call" id="call">${callHTML()}</section>
-    <div class="content">${empty?`<section class="card start"><h2>Bring your records across</h2><p class="note">Restore a backup once and everything appears: training, meetings, pay and goals.</p>
-      <button class="btn block mt12" data-act="restore">${icon('upload')}Restore backup</button></section>`:''}
-    ${weekBoard()}${recapBanner()}${empty?'':yearCard()+historyCard()}</div>`;
+  setRoom('review');
+  const empty=isEmptyState(), {order,hidden}=todayLayout();
+  const parts={board:weekBoard,reach:()=>empty?'':reachCard(),year:()=>empty?'':yearCard(),lately:()=>empty?'':historyCard()};
+  document.getElementById('screen-today').innerHTML=`${todayHero()}
+    <div class="content"><section class="card call" id="call" data-room="${callRoom(briefItems[0])}">${callHTML()}</section>
+    ${empty?`<section class="card start"><h2>Bring your records across</h2><p class="note">Restore a backup once and everything appears: training, meetings, pay and goals.</p>
+      <button class="btn line block mt12" data-act="restore">${icon('upload')}Restore backup</button></section>`:''}
+    ${recapBanner()}${order.filter(k=>!hidden.has(k)).map(k=>parts[k]()).join('')}
+    ${empty?'':`<button class="quiet-btn" data-act="arrange">${icon('settings-2')}Arrange Today</button>`}</div>`;
 }
 function openBoardLog(kind,day){
   const d=newDraft(kind);
@@ -213,11 +260,21 @@ function openBoardLog(kind,day){
   openDraft(d);
 }
 function registerToday(){
-  Object.assign(SHEETS,{checkin:checkinSheet,briefPrefs,briefWhy,handoff:handoffSheet,
+  Object.assign(SHEETS,{checkin:checkinSheet,arrange:arrangeSheet,briefPrefs,briefWhy,handoff:handoffSheet,
     pace:()=>paceReport(draft.id),score:scoreInfo,
     activity:()=>sheetHead('Everything logged')+recentLogs().slice(0,120).map(activityRow).join('')});
   Object.assign(ACTIONS,{
     'review-week':el=>{ui.reviewKind='week';goTo('review');ui.reviewAnchor=+el.dataset.ws;render();},
+    arrange:()=>openDraft({kind:'arrange'}),
+    'arrange-move':el=>{
+      const {order,hidden}=todayLayout(), i=order.indexOf(el.dataset.id), j=i+Number(el.dataset.d);
+      if(i<0||j<0||j>=order.length)return;
+      [order[i],order[j]]=[order[j],order[i]];saveLayout(order,hidden);
+    },
+    'arrange-show':el=>{
+      const {order,hidden}=todayLayout(), k=el.dataset.k;
+      hidden.has(k)?hidden.delete(k):hidden.add(k);saveLayout(order,hidden);
+    },
     'goto-year':()=>{ui.reviewKind='year';goTo('review');},
     'score-info':()=>openDraft({kind:'score'}),
     'pace-detail':el=>openDraft({kind:'pace',id:el.dataset.id}),

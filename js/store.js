@@ -227,6 +227,7 @@ function validateState(s) {
   if (typeof validateReflection === 'function') validateReflection(s);
   if (typeof validateBrief === 'function') validateBrief(s);
   if (typeof validatePlans === 'function') validatePlans(s);
+  if (typeof validateToday === 'function') validateToday(s);
   for (const [date, c] of Object.entries(s.checkins)) {
     requireValid(isDateKey(date) && isRecord(c) && (c.energy == null || isCount(c.energy, 1, 5))
       && (c.sleep == null || isValue(c.sleep, 0, 24)) && optional(c.note, isText), 'check-in');

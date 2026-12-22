@@ -35,7 +35,7 @@ function incomePathSummary() {
 function scenarioControls(label, value, max) {
   return `<div class="scenario-control">
     <button data-act="sim-step" data-step="-1" aria-label="Decrease ${label}" ${value <= 0 ? 'disabled' : ''}>${icon('minus')}</button>
-    <input type="range" min="0" max="${max}" step="1" value="${value}" aria-label="${label}">
+    <input type="range" min="0" max="${max}" step="1" value="${value}" style="--fill:${100 * value / max}%" aria-label="${label}">
     <button data-act="sim-step" data-step="1" aria-label="Increase ${label}" ${value >= max ? 'disabled' : ''}>${icon('plus')}</button>
   </div>`;
 }
@@ -157,6 +157,52 @@ function patternsPanel() {
     `<button data-act="insight-area" data-area="${area}" aria-pressed="${area === pillar}">${area === 'gym' ? 'Gym' : 'BJJ'}</button>`).join('');
   return card('Patterns', `<div data-patterns="${through}">${patternDetails(pillar, through)}</div>`,
     { cls: 'insight-panel patterns', right: '<div class="scenario-toggle">' + controls + '</div>' });
+}
+
+/* What the best weeks share.
+   The score already counts how much you did, so this looks only at things it
+   does not count: timing, rest and sleep. Counts are shown as they are. */
+const WEEK_TRAITS = [
+  ['early', 'Trained by Tuesday', w => w.days.some(d => d <= 2)],
+  ['weekend', 'Trained at the weekend', w => w.days.some(d => d >= 6)],
+  ['both', 'Gym and BJJ both done by Thursday', w => w.gym.some(d => d <= 4) && w.bjj.some(d => d <= 4)],
+  ['spread', 'Never three days off in a row', w => { const ds = [0, ...w.days, 8]; return ds.every((d, i) => !i || d - ds[i - 1] <= 3); }],
+  ['double', 'Trained twice in one day', w => w.gym.length + w.bjj.length > w.days.length],
+  ['sleep', 'Slept seven hours or more on average', w => w.sleep.length < 3 ? null : sum(w.sleep) / w.sleep.length >= 7],
+  ['energy', 'Energy averaged 3.5 or higher', w => w.energy.length < 3 ? null : sum(w.energy) / w.energy.length >= 3.5],
+  ['focus', 'Went in with a written focus', w => w.focus],
+];
+function weekTraits(ws) {
+  const we = addWeeks(ws, 1), day = s => new Date(s.date).getDay() || 7, uniq = list => [...new Set(list)].sort();
+  const gym = gymIn(ws, we).map(day), bjj = bjjIn(ws, we).map(day);
+  const checks = Array.from({ length: 7 }, (_, i) => state.checkins[dayKey(localMidnight(ws, i))]).filter(Boolean);
+  return { ws, score: weekScore(ws).score, gym, bjj, days: uniq([...gym, ...bjj]), focus: !!targetsFor(ws).focus,
+    sleep: checks.map(c => c.sleep).filter(Number.isFinite), energy: checks.map(c => c.energy).filter(Boolean) };
+}
+function bestWeeks(through = Date.now()) {
+  // Completed weeks with something logged, looking back up to half a year.
+  const last = Math.min(weekStartTs(), addWeeks(weekStartTs(through), 1)), weeks = [];
+  for (let i = 1; i <= 26; i++) {
+    const w = weekTraits(addWeeks(last, -i));
+    if (w.days.length || w.sleep.length) weeks.push(w);
+  }
+  if (weeks.length < 12) return { weeks: weeks.length, need: 12 - weeks.length, traits: [] };
+  const ranked = weeks.slice().sort((a, b) => b.score - a.score || b.days.length - a.days.length || b.ws - a.ws);
+  const top = Math.max(4, Math.round(weeks.length / 4)), best = ranked.slice(0, top), rest = ranked.slice(top);
+  const traits = WEEK_TRAITS.map(([key, label, has]) => {
+    const count = list => { const known = list.map(has).filter(x => x != null); return { n: known.length, yes: known.filter(Boolean).length }; };
+    const a = count(best), b = count(rest);
+    return { key, label, best: a, rest: b, gap: a.n && b.n ? a.yes / a.n - b.yes / b.n : 0 };
+  }).filter(t => t.best.n >= 3 && t.rest.n >= 5 && t.gap >= .25).sort((a, b) => b.gap - a.gap).slice(0, 3);
+  return { weeks: weeks.length, need: 0, top, floor: best.at(-1).score, traits };
+}
+function bestWeeksPanel(range) {
+  const b = bestWeeks(range.start);
+  if (b.need) return b.weeks < 6 ? '' : card('What your best weeks share', `<p class="note">${plural(b.need, 'more logged week')} and Vector can compare your best weeks with the rest.</p>`);
+  const row = (label, { yes, n }, cls) => `<div class="share-row ${cls}"><span>${label}</span><div class="part-bar"><i style="width:${100 * yes / n}%"></i></div><b>${yes} of ${n}</b></div>`;
+  return card('What your best weeks share', (b.traits.length ? b.traits.map(t => `<div class="trait"><h3>${t.label}</h3>${row('Best weeks', t.best, 'top')}${row('Other weeks', t.rest, '')}</div>`).join('') :
+    '<p class="note">Nothing stands out yet. Timing, sleep and rest look much the same in your best weeks and the others.</p>') +
+    `<p class="note">Your best ${b.top} of ${b.weeks} weeks scored ${b.floor} or more. The score counts how much you did, so this only compares timing, rest and sleep. A link is not proof of a cause.</p>`);
 }
 
 function registerInsights() {

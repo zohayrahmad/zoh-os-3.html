@@ -85,6 +85,10 @@ function commandResults(query) {
   add('settings-2','Personalise daily brief','Preferences',()=>act('brief-prefs'));
   add('sun','Daily check-in','Sleep and energy',()=>act('checkin'),'journal');
   add('calendar-days','Training calendar','Every session by day',()=>act('calendar'),'month history');
+  add('milestone','Horizon','When you reach your next milestones',()=>act('goto-horizon'),'forecast future projection what if');
+  add('list-collapse','Arrange Today','Show, hide and reorder',()=>act('arrange'),'layout home');
+  add('upload','Share this week','Save an image of your week',()=>shareWeek(weekStartTs()),'image card');
+  add('calendar-range','Every day of the year','Year map',()=>{ui.reviewKind='year';goTo('review');},'heatmap history');
   add('play','Year recap','Totals and highlights',()=>act('story'),'review wrapped');
   add('target','Year targets',String((recapSeason()?.next)||yearNow()),()=>openPlan(recapSeason()?.next||yearNow()),'plan pace annual');
   add('plus','Quick log','New entry',()=>act('log-menu'));
@@ -99,6 +103,8 @@ function commandResults(query) {
   add('cloud','Backups','Export or restore data',()=>act('backup-menu'),'import file');
   if (!q.length) return rows;
   const capture=parseCapture(query)||parseNatural(query,true);
+  const day=searchDay(query);
+  if(day)rows.unshift({icon:'calendar-days',label:new Date(dateInputToTs(day)).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}),detail:'Everything logged that day',first:true,run:()=>openDay(day)});
   if(capture)rows.unshift({icon:'zap',label:capture.label,detail:'Review before saving',first:true,run:()=>openCapture(capture)});
   state.legacy.items.forEach(g=>add('target',g.name,'Goal',()=>openGoal(g.id)));
   for (const k of ['gym','bjj','win','pb','injury','inst','income','close']) {
@@ -122,6 +128,23 @@ function commandResults(query) {
     add('career',mkLabel(mk)+' · '+plural(meetingsInMonth(mk),'meeting'),'Gartner',()=>openDraft({...newDraft('meeting'),month:mk}),mk);
   }
   return rows.sort((a,b)=>Number(b.first)-Number(a.first));
+}
+/* "12 Oct", "October 12 2025", "12/10" or "yesterday" open that day. */
+function searchDay(query){
+  const q=query.trim().toLowerCase().replace(/(\d)(st|nd|rd|th)\b/g,'$1');
+  if(q==='today')return todayIso();
+  if(q==='yesterday')return dayKey(localMidnight(Date.now(),-1));
+  let d,m,y,hit;
+  if((hit=q.match(/^(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2}|\d{4}))?$/))){d=+hit[1];m=+hit[2];y=hit[3];}
+  else if((hit=q.match(/^(\d{1,2}) ([a-z]{3,9})\.?(?: (\d{4}))?$/))){d=+hit[1];m=hit[2];y=hit[3];}
+  else if((hit=q.match(/^([a-z]{3,9})\.? (\d{1,2})(?:,? (\d{4}))?$/))){d=+hit[2];m=hit[1];y=hit[3];}
+  else return isDateKey(q)&&q<=todayIso()?q:null;
+  if(typeof m==='string'){m=['january','february','march','april','may','june','july','august','september','october','november','december'].findIndex(n=>n.startsWith(m))+1;}
+  if(!m)return null;
+  const make=year=>`${year}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  // Without a year, the most recent one that is not in the future.
+  const key=y?make(y.length===2?'20'+y:y):make(yearNow())<=todayIso()?make(yearNow()):make(yearNow()-1);
+  return isDateKey(key)&&key<=todayIso()?key:null;
 }
 function fillResults(q) {
   matches = commandResults(q);
@@ -152,7 +175,7 @@ function registerCommands() {
       const due=reminders();
       return sheetHead(userName())+(due.length?`<div class="due-list">${menuRows(due)}</div>`:'')+
         menuRows([['debrief','notebook-pen','Daily recap'],['calendar','calendar-days','Training calendar'],
-          ['experiment','moon','Sleep experiment'],['brief-prefs','settings-2','What Today puts first'],['handoff','arrow-up-right','Copy summary for Notion'],
+          ['open-today','calendar-check','Look back at a day'],['experiment','moon','Sleep experiment'],['arrange','list-collapse','Arrange Today'],['brief-prefs','settings-2','What Today puts first'],['handoff','arrow-up-right','Copy summary for Notion'],
           ['backup-menu','cloud','Backups'],['settings','settings','Settings']]);
     },
     backups:backupMenu,
@@ -162,6 +185,7 @@ function registerCommands() {
     'backup-menu':()=>openDraft({kind:'backups'}),
     more:()=>openDraft({kind:'more'}),
     notices:()=>openDraft({kind:'notices'}),
+    'open-today':()=>openDay(todayIso()),
     result:el=>{const r=matches[+el.dataset.index]; closeSheet(); r?.run();},
     'last-income':()=>openDraft(incomeDraft(addMonthsMk(monthKey(Date.now()),-1))),
   });

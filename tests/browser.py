@@ -345,8 +345,78 @@ class Journey:
         assert self.ev("JSON.stringify(state)") == saved, future
         self.check()
 
+    def horizon(self):
+        """The sliders ask a question. Only "Make it my target" changes a record."""
+        self.nav("goals")
+        self.use("[data-seg=goals][data-val=horizon]")
+        saved = self.ev("JSON.stringify(state)")
+        pace = self.find("[data-pace=gym]")
+        pace.focus()
+        self.press("End")
+        assert self.ev("ui.pace.gym") == 7
+        assert self.find("[data-pace-out=gym]").inner_text() == "7"
+        for key in ("bjj", "meetings", "save"):
+            self.use(f"[data-act=pace-key][data-key={key}]")
+            self.find(f"[data-pace={key}]").focus()
+            self.press("ArrowRight")
+            self.check()
+        assert self.ev("JSON.stringify(state)") == saved
+        self.act("pace-reset")
+        assert self.ev("ui.pace") is None
+        self.use("[data-act=pace-key][data-key=gym]")
+        self.find("[data-pace=gym]").focus()
+        self.press("End")
+        self.act("pace-keep")
+        assert self.ev("state.gym.target") == 7
+        self.act("undo")
+        assert self.ev("JSON.stringify(state)") == saved
+        self.use("[data-seg=goals][data-val=wins]")
+        self.check()
+
+    def days(self):
+        """Every day can be found again: by date, by arrow and on the year map."""
+        self.search("yesterday")
+        assert self.ev("draft.kind==='day' && draft.date===dayKey(localMidnight(Date.now(),-1))")
+        self.use('#sheet [data-act=day-step][data-d="-1"]')
+        day = self.ev("draft.date")
+        assert day == self.ev("dayKey(localMidnight(Date.now(),-2))")
+        self.use("#sheet [data-act=day-log][data-kind=gym]")
+        assert self.ev("draft.kind==='gym' && draft.date") == day
+        self.press("Escape")
+        self.nav("review")
+        self.use("[data-seg=review][data-val=year]")
+        year_map = self.find(".ymap")
+        year_map.focus()
+        self.press("Home")
+        self.press("ArrowRight")
+        assert year_map.get_attribute("data-day").endswith("-01-02") or self.ev("todayIso()").endswith("-01-01")
+        self.press("Enter")
+        assert self.ev("draft.kind") == "day"
+        self.check()
+        self.button("day-week")
+        assert self.ev("ui.reviewKind") == "week"
+        self.check()
+        with self.page.expect_download() as image:
+            self.act("share-week")
+        assert image.value.suggested_filename.startswith("week-")
+
+    def arrange(self):
+        self.nav("today")
+        self.act("arrange")
+        self.check()
+        self.use("#sheet [data-act=arrange-move][data-id=lately][data-d=\"-1\"]")
+        self.use("#sheet [data-act=arrange-show]")
+        layout = self.ev("state.settings.today")
+        assert layout["order"].index("lately") == 2 and len(layout["hidden"]) == 1, layout
+        self.button("sheet-close")
+        self.page.reload()
+        assert self.ev("state.settings.today") == layout
+        self.check()
+        self.ev("(()=>{delete state.settings.today;saveState();render();})()")
+
     def goals(self):
         self.nav("goals")
+        self.use("[data-seg=goals][data-val=goals]")
         self.act("goal-add")
         self.field("name", "Build consistency")
         self.find("#sheet [data-f=metric]").select_option("gym")
@@ -507,8 +577,11 @@ class Journey:
             self.training()
             self.money()
             self.goals()
+            self.horizon()
             self.review()
             self.year()
+            self.days()
+            self.arrange()
             self.recovery(folder)
             print(f"{self.width}px · interaction, integrity and offline reload passed")
         except Exception:

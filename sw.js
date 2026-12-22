@@ -1,13 +1,13 @@
 /* Offline shell. Cache only known local resources and retire only Zoh OS
    caches on activation. No responses or cache keys contain user records. */
 const PREFIX = 'zoh-shell:' + self.registration.scope + ':';
-const CACHE = PREFIX + 'rooms';
+const CACHE = PREFIX + 'ribbon';
 const CORE = [
-  './index.html','./manifest.webmanifest?v=rooms',
-  './css/app.css?v=rooms',
-  ...['outcomes', 'reflection', 'signals', 'year', 'store', 'belt', 'model', 'icons', 'ui', 'field', 'screens', 'sheets', 'insights', 'capital', 'training', 'today', 'commands', 'calendar', 'pay', 'main'].map(n=>'./js/'+n+'.js?v=rooms'),
+  './index.html','./manifest.webmanifest?v=ribbon',
+  './css/app.css?v=ribbon',
+  ...['outcomes', 'reflection', 'signals', 'year', 'store', 'belt', 'model', 'icons', 'ui', 'ribbon', 'field', 'screens', 'sheets', 'insights', 'capital', 'training', 'today', 'horizon', 'days', 'commands', 'calendar', 'pay', 'main'].map(n=>'./js/'+n+'.js?v=ribbon'),
   './assets/mona-sans.woff2',
-  './icons/icon-192.png?v=rooms','./icons/icon-512.png?v=rooms','./icons/apple-touch-icon.png?v=rooms','./icons/icon.svg?v=rooms',
+  './icons/icon-192.png?v=ribbon','./icons/icon-512.png?v=ribbon','./icons/apple-touch-icon.png?v=ribbon','./icons/icon.svg?v=ribbon',
 ];
 const paths = new Set(CORE.map(path=>new URL(path,self.registration.scope).href));
 self.addEventListener('install', event => {

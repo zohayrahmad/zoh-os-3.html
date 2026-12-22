@@ -7,7 +7,7 @@ import { loadApp } from './harness.mjs';
 const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h).getTime();
 function app(now = at(2026, 12, 22)) {
   const { run, ctx } = loadApp({}, now);
-  for (const name of ['outcomes', 'year', 'icons', 'ui', 'field', 'screens', 'sheets', 'capital', 'training', 'pay', 'today', 'commands']) {
+  for (const name of ['outcomes', 'year', 'icons', 'ui', 'ribbon', 'field', 'screens', 'sheets', 'capital', 'training', 'pay', 'today', 'horizon', 'days', 'commands']) {
     vm.runInContext(fs.readFileSync(new URL('../js/' + name + '.js', import.meta.url), 'utf8'), ctx, { filename: name });
   }
   run(`const gymOn = (m,d,muscles=['chest'],quality=4) => state.gym.sessions.push({id:uid('g'),date:new Date(2026,m-1,d,12).getTime(),muscles,quality,notes:''});
